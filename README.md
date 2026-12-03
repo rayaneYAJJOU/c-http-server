@@ -18,8 +18,6 @@ Serve static files and a small HTTP API using TCP sockets, parsing, routing and 
 
 ### Installation & Run
 ```bash
-git clone https://github.com
-cd project-name
 # install dependencies and start the project
 ```
 
