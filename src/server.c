@@ -2,6 +2,7 @@
 
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include <winsock2.h>
 #include <ws2tcpip.h>
 #include <windows.h>
@@ -10,7 +11,7 @@
 int status;
 struct addrinfo hints;
 struct addrinfo *server_info;
-int socket_fd; // Server socket file descriptor
+SOCKET socket_fd = INVALID_SOCKET; // Server socket file descriptor
 
 // Handling program interrupt to break the main server loop and close the socket
 // --------------------
@@ -18,7 +19,6 @@ volatile BOOL stop_flag = FALSE;
 
 BOOL WINAPI CtrlHandler(DWORD fdwCtrlType) {
     if (fdwCtrlType == CTRL_C_EVENT || fdwCtrlType == CTRL_CLOSE_EVENT) {
-        printf("\nProgram interrupted.\n");
         stop_flag = TRUE;
 
         return TRUE;
@@ -72,19 +72,19 @@ void server_init() {
 void server_socket_init() {
     socket_fd = socket(server_info->ai_family, server_info->ai_socktype, server_info->ai_protocol);
 
-    if (socket_fd < 0) {
+    if (socket_fd == INVALID_SOCKET) {
         fprintf(stderr, "Server socket failed to initialize: %d", WSAGetLastError());
+        server_close();
         exit(1);
     }
 
-    printf("Server socket initialized successfully: %d\n", socket_fd);
+    printf("Server socket initialized successfully: %llu\n", socket_fd);
 
     int bind_status = bind(socket_fd, server_info->ai_addr, server_info->ai_addrlen);
 
     if (bind_status != 0) {
         fprintf(stderr, "Server socket failed to bind: %d", WSAGetLastError());
-        closesocket(socket_fd);
-        WSACleanup();
+        server_close();
         exit(1);
     }
 
@@ -94,8 +94,7 @@ void server_socket_init() {
 
     if (listen_status != 0) {
         fprintf(stderr, "Server socket failed to set listen endpoint: %d", WSAGetLastError());
-        closesocket(socket_fd);
-        WSACleanup();
+        server_close();
         exit(1);
     }
 
@@ -116,8 +115,9 @@ void server_socket_loop() {
 }
 
 void server_close() {
-    if (socket_fd != 0) {
+    if (socket_fd != INVALID_SOCKET) {
         closesocket(socket_fd);
+        socket_fd = INVALID_SOCKET;
     }
     WSACleanup();
     printf("Server closed.\n");
