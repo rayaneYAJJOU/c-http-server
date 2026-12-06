@@ -65,7 +65,6 @@ void server_init() {
         exit(1);
     }
 
-    freeaddrinfo(server_info);
     printf("Server initialized successfuly.\n");
 }
 
@@ -99,6 +98,9 @@ void server_socket_init() {
         WSACleanup();
         exit(1);
     }
+
+    freeaddrinfo(server_info);
+    server_info = NULL;
 
     printf("Server socket listen endpoint set successfully.\n");
 }
