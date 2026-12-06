@@ -54,4 +54,22 @@ void server_socket_init() {
     }
 
     printf("Server socket initialized successfully: %d\n", socket_fd);
+
+    int bind_status = bind(socket_fd, server_info->ai_addr, server_info->ai_addrlen);
+
+    if (bind_status != 0) {
+        fprintf(stderr, "Server socket failed to bind");
+        exit(1);
+    }
+
+    printf("Server socket binded successfully.\n");
+
+    int listen_status = listen(socket_fd, BACKLOG);
+
+    if (listen_status != 0) {
+        fprintf(stderr, "Server socket failed to set listen endpoint");
+        exit(1);
+    }
+
+    printf("Server socket listen endpoint set successfully.\n");
 }
