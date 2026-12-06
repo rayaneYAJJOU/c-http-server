@@ -4,24 +4,52 @@
 #include <stdlib.h>
 #include <winsock2.h>
 #include <ws2tcpip.h>
+#include <windows.h>
 
+// Server data
 int status;
 struct addrinfo hints;
 struct addrinfo *server_info;
+int socket_fd; // Server socket file descriptor
 
-int socket_fd;
+// Handling program interrupt to break the main server loop and close the socket
+// --------------------
+volatile BOOL stop_flag = FALSE;
 
+BOOL WINAPI CtrlHandler(DWORD fdwCtrlType) {
+    if (fdwCtrlType == CTRL_C_EVENT || fdwCtrlType == CTRL_CLOSE_EVENT) {
+        printf("\nProgram interrupted.\n");
+        stop_flag = TRUE;
+
+        return TRUE;
+    }
+    return FALSE;
+}
+
+void ctrlc_handler_init() {
+    BOOL handler_status = SetConsoleCtrlHandler(CtrlHandler, TRUE);
+
+    if (!handler_status) {
+        printf("Failed to set console control handler.\n");
+        WSACleanup();
+        exit(1);
+    }
+}
+// --------------------
+
+// Initialize WinSocket2
 void WSA_init() {
     WSADATA wsa_data;
 
     if (WSAStartup(MAKEWORD(2, 2), &wsa_data) != 0) {
-        fprintf(stderr, "WSAStartup failed.\n");
+        fprintf(stderr, "WSAStartup failed: %d\n", WSAGetLastError());
         exit(1);
     }
 
     printf("WSA initialized successfuly.\n");
 }
 
+// Initialize server and address information
 void server_init() {
     memset(&hints, 0, sizeof(hints));
 
@@ -33,23 +61,20 @@ void server_init() {
 
     if (status != 0) {
         fprintf(stderr, "gai error: %s\n", gai_strerror(status));
+        WSACleanup();
         exit(1);
     }
 
+    freeaddrinfo(server_info);
     printf("Server initialized successfuly.\n");
 }
 
-void server_shutdown() {
-    if (server_info != NULL) {
-        freeaddrinfo(server_info);
-    }
-}
-
+// Main socket() -> bind() -> listen() setup
 void server_socket_init() {
     socket_fd = socket(server_info->ai_family, server_info->ai_socktype, server_info->ai_protocol);
 
     if (socket_fd < 0) {
-        fprintf(stderr, "Server socket failed to initialize");
+        fprintf(stderr, "Server socket failed to initialize: %d", WSAGetLastError());
         exit(1);
     }
 
@@ -58,7 +83,9 @@ void server_socket_init() {
     int bind_status = bind(socket_fd, server_info->ai_addr, server_info->ai_addrlen);
 
     if (bind_status != 0) {
-        fprintf(stderr, "Server socket failed to bind");
+        fprintf(stderr, "Server socket failed to bind: %d", WSAGetLastError());
+        closesocket(socket_fd);
+        WSACleanup();
         exit(1);
     }
 
@@ -67,9 +94,29 @@ void server_socket_init() {
     int listen_status = listen(socket_fd, BACKLOG);
 
     if (listen_status != 0) {
-        fprintf(stderr, "Server socket failed to set listen endpoint");
+        fprintf(stderr, "Server socket failed to set listen endpoint: %d", WSAGetLastError());
+        closesocket(socket_fd);
+        WSACleanup();
         exit(1);
     }
 
     printf("Server socket listen endpoint set successfully.\n");
+}
+
+// Main server socket loop
+void server_socket_loop() {
+    printf("Server listening on port %s. Press Ctrl+C to stop...\n", PORT);
+
+    while (!stop_flag) {
+        printf("Listening...\n");
+        Sleep(1000);
+    }
+}
+
+void server_close() {
+    if (socket_fd != 0) {
+        closesocket(socket_fd);
+    }
+    WSACleanup();
+    printf("Server closed.\n");
 }

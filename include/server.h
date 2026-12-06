@@ -6,10 +6,12 @@
 
 void WSA_init();
 
+void ctrlc_handler_init();
+
 void server_init();
-void server_run();
-void server_shutdown();
+void server_close();
 
 void server_socket_init();
+void server_socket_loop();
 
 #endif

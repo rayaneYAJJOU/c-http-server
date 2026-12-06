@@ -9,7 +9,7 @@ Serve static files and a small HTTP API using TCP sockets, parsing, routing and 
 
 ## Tech Stack
 - **Language: C**
-- **Tools: WinSocket2 API (winsock2.h)**
+- **Tools: WinSocket2 API (winsock2.h, ws2tcpip.h)**
 
 ## Getting Started
 
