@@ -66,6 +66,9 @@ void server_init() {
     }
 
     printf("Server initialized successfuly.\n");
+
+    server_socket_init();
+    server_socket_loop();
 }
 
 // Main socket() -> bind() -> listen() setup
@@ -109,8 +112,18 @@ void server_socket_loop() {
     printf("Server listening on port %s. Press Ctrl+C to stop...\n", PORT);
 
     while (!stop_flag) {
-        printf("Listening...\n");
-        Sleep(1000);
+        SOCKET client_socket = accept(socket_fd, NULL, NULL);
+
+        if (client_socket == INVALID_SOCKET) {
+            if (stop_flag) {
+                break;
+            }
+            printf("accept() error: %d\n", WSAGetLastError());
+            continue;
+        }
+
+        printf("Client connected!\n");
+        closesocket(client_socket);
     }
 }
 

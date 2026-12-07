@@ -11,7 +11,7 @@ void ctrlc_handler_init();
 void server_init();
 void server_close();
 
-void server_socket_init();
-void server_socket_loop();
+static void server_socket_init();
+static void server_socket_loop();
 
 #endif
