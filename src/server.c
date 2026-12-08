@@ -54,8 +54,9 @@ static int server_socket_init() {
     socket_fd = socket(server_info->ai_family, server_info->ai_socktype, server_info->ai_protocol);
 
     if (socket_fd == INVALID_SOCKET) {
-        fprintf(stderr, "Server socket failed to initialize: %d", WSAGetLastError());
-        return WSAGetLastError();
+        int WSA_error = WSAGetLastError();
+        fprintf(stderr, "Server socket failed to initialize: %d", WSA_error);
+        return WSA_error;
     }
 
     printf("Server socket initialized successfully: %llu\n", socket_fd);
@@ -63,8 +64,9 @@ static int server_socket_init() {
     int bind_status = bind(socket_fd, server_info->ai_addr, server_info->ai_addrlen);
 
     if (bind_status != 0) {
-        fprintf(stderr, "Server socket failed to bind: %d", WSAGetLastError());
-        return WSAGetLastError();
+        int WSA_error = WSAGetLastError();
+        fprintf(stderr, "Server socket failed to bind: %d", WSA_error);
+        return WSA_error;
     }
 
     printf("Server socket binded successfully.\n");
@@ -72,8 +74,9 @@ static int server_socket_init() {
     int listen_status = listen(socket_fd, BACKLOG);
 
     if (listen_status != 0) {
-        fprintf(stderr, "Server socket failed to set listen endpoint: %d", WSAGetLastError());
-        return WSAGetLastError();
+        int WSA_error = WSAGetLastError();
+        fprintf(stderr, "Server socket failed to set listen endpoint: %d", WSA_error);
+        return WSA_error;
     }
 
     printf("Server socket listen endpoint set successfully.\n");
