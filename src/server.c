@@ -7,9 +7,7 @@
 #include <ws2tcpip.h>
 #include <windows.h>
 
-// Server data
-int status;
-struct addrinfo hints;
+// Global server data
 struct addrinfo *server_info;
 SOCKET socket_fd = INVALID_SOCKET; // Server socket file descriptor
 
@@ -20,59 +18,36 @@ volatile BOOL stop_flag = FALSE;
 BOOL WINAPI CtrlHandler(DWORD fdwCtrlType) {
     if (fdwCtrlType == CTRL_C_EVENT || fdwCtrlType == CTRL_CLOSE_EVENT) {
         stop_flag = TRUE;
-
         return TRUE;
     }
     return FALSE;
 }
 
-void ctrlc_handler_init() {
+static void ctrlc_handler_init() {
     BOOL handler_status = SetConsoleCtrlHandler(CtrlHandler, TRUE);
 
     if (!handler_status) {
         printf("Failed to set console control handler.\n");
-        WSACleanup();
         exit(1);
     }
 }
 // --------------------
 
 // Initialize WinSocket2
-void WSA_init() {
+static void WSA_init() {
     WSADATA wsa_data;
+    int result = WSAStartup(MAKEWORD(2, 2), &wsa_data);
 
-    if (WSAStartup(MAKEWORD(2, 2), &wsa_data) != 0) {
-        fprintf(stderr, "WSAStartup failed: %d\n", WSAGetLastError());
+    if (result != 0) {
+        fprintf(stderr, "WSAStartup failed: %d\n", result);
         exit(1);
     }
 
     printf("WSA initialized successfuly.\n");
 }
 
-// Initialize server and address information
-void server_init() {
-    memset(&hints, 0, sizeof(hints));
-
-    hints.ai_family = AF_INET;
-    hints.ai_socktype = SOCK_STREAM;
-    hints.ai_flags = AI_PASSIVE;
-
-    status = getaddrinfo(NULL, PORT, &hints, &server_info);
-
-    if (status != 0) {
-        fprintf(stderr, "gai error: %s\n", gai_strerror(status));
-        WSACleanup();
-        exit(1);
-    }
-
-    printf("Server initialized successfuly.\n");
-
-    server_socket_init();
-    server_socket_loop();
-}
-
 // Main socket() -> bind() -> listen() setup
-void server_socket_init() {
+static void server_socket_init() {
     socket_fd = socket(server_info->ai_family, server_info->ai_socktype, server_info->ai_protocol);
 
     if (socket_fd == INVALID_SOCKET) {
@@ -108,7 +83,7 @@ void server_socket_init() {
 }
 
 // Main server socket loop
-void server_socket_loop() {
+static void server_socket_loop() {
     printf("Server listening on port %s. Press Ctrl+C to stop...\n", PORT);
 
     while (!stop_flag) {
@@ -125,6 +100,34 @@ void server_socket_loop() {
         printf("Client connected!\n");
         closesocket(client_socket);
     }
+}
+
+// Initialize address information and run server
+void server_run() {
+    int status;
+    struct addrinfo hints;
+
+    WSA_init();
+    ctrlc_handler_init();
+
+    memset(&hints, 0, sizeof(hints));
+
+    hints.ai_family = AF_INET;
+    hints.ai_socktype = SOCK_STREAM;
+    hints.ai_flags = AI_PASSIVE;
+
+    status = getaddrinfo(NULL, PORT, &hints, &server_info);
+
+    if (status != 0) {
+        fprintf(stderr, "gai error: %s\n", gai_strerror(status));
+        WSACleanup();
+        exit(1);
+    }
+
+    printf("Server initialized successfuly.\n");
+
+    server_socket_init();
+    server_socket_loop();
 }
 
 void server_close() {
