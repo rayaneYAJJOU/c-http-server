@@ -23,37 +23,39 @@ BOOL WINAPI CtrlHandler(DWORD fdwCtrlType) {
     return FALSE;
 }
 
-static void ctrlc_handler_init() {
-    BOOL handler_status = SetConsoleCtrlHandler(CtrlHandler, TRUE);
-
-    if (!handler_status) {
-        printf("Failed to set console control handler.\n");
-        exit(1);
-    }
+static int ctrlc_handler_init() {
+    return SetConsoleCtrlHandler(CtrlHandler, TRUE);
 }
 // --------------------
 
 // Initialize WinSocket2
-static void WSA_init() {
+static int WSA_init() {
     WSADATA wsa_data;
-    int result = WSAStartup(MAKEWORD(2, 2), &wsa_data);
 
-    if (result != 0) {
-        fprintf(stderr, "WSAStartup failed: %d\n", result);
-        exit(1);
+    return WSAStartup(MAKEWORD(2, 2), &wsa_data);
+}
+
+static void free_server_info() {
+    if (server_info != NULL) {
+        freeaddrinfo(server_info);
+        server_info = NULL;
     }
+}
 
-    printf("WSA initialized successfuly.\n");
+static void close_server_socket() {
+    if (socket_fd != INVALID_SOCKET) {
+        closesocket(socket_fd);
+        socket_fd = INVALID_SOCKET;
+    }
 }
 
 // Main socket() -> bind() -> listen() setup
-static void server_socket_init() {
+static int server_socket_init() {
     socket_fd = socket(server_info->ai_family, server_info->ai_socktype, server_info->ai_protocol);
 
     if (socket_fd == INVALID_SOCKET) {
         fprintf(stderr, "Server socket failed to initialize: %d", WSAGetLastError());
-        server_close();
-        exit(1);
+        return WSAGetLastError();
     }
 
     printf("Server socket initialized successfully: %llu\n", socket_fd);
@@ -62,8 +64,7 @@ static void server_socket_init() {
 
     if (bind_status != 0) {
         fprintf(stderr, "Server socket failed to bind: %d", WSAGetLastError());
-        server_close();
-        exit(1);
+        return WSAGetLastError();
     }
 
     printf("Server socket binded successfully.\n");
@@ -72,18 +73,15 @@ static void server_socket_init() {
 
     if (listen_status != 0) {
         fprintf(stderr, "Server socket failed to set listen endpoint: %d", WSAGetLastError());
-        server_close();
-        exit(1);
+        return WSAGetLastError();
     }
 
-    freeaddrinfo(server_info);
-    server_info = NULL;
-
     printf("Server socket listen endpoint set successfully.\n");
+    return 0;
 }
 
 // Main server socket loop
-static void server_socket_loop() {
+static int server_socket_loop() {
     printf("Server listening on port %s. Press Ctrl+C to stop...\n", PORT);
 
     while (!stop_flag) {
@@ -100,17 +98,39 @@ static void server_socket_loop() {
         printf("Client connected!\n");
         closesocket(client_socket);
     }
+
+    return 0;
+}
+
+// Handle server cleanup
+void server_close() {
+    free_server_info();
+    close_server_socket();
+    WSACleanup();
+    
+    printf("Server closed.\n");
 }
 
 // Initialize address information and run server
-void server_run() {
-    int status;
-    struct addrinfo hints;
+int server_run(void) {
+    int result = EXIT_FAILURE;
+    BOOL wsa_started = FALSE;
 
-    WSA_init();
-    ctrlc_handler_init();
+    struct addrinfo hints = {0};
 
-    memset(&hints, 0, sizeof(hints));
+    int status = WSA_init();
+
+    if (status != 0) {
+        fprintf(stderr, "WSAStartup failed: %d\n", status);
+        return status;
+    }
+
+    wsa_started = TRUE;
+
+    if (!ctrlc_handler_init()) {
+        fprintf(stderr, "Failed to set console control handler.\n");
+        goto cleanup;
+    }
 
     hints.ai_family = AF_INET;
     hints.ai_socktype = SOCK_STREAM;
@@ -119,22 +139,33 @@ void server_run() {
     status = getaddrinfo(NULL, PORT, &hints, &server_info);
 
     if (status != 0) {
-        fprintf(stderr, "gai error: %s\n", gai_strerror(status));
+        fprintf(stderr, "getaddrinfo failed: %s\n", gai_strerror(status));
+        goto cleanup;
+    }
+
+    status = server_socket_init();
+
+    if (status != 0) {
+        fprintf(stderr, "Socket initialization failed: %d\n", status);
+        goto cleanup;
+    }
+
+    status = server_socket_loop();
+
+    if (status != 0) {
+        fprintf(stderr, "Socket loop failed: %d\n", status);
+        goto cleanup;
+    }
+
+    result = EXIT_SUCCESS;
+
+cleanup:
+    free_server_info();
+    close_server_socket();
+
+    if (wsa_started) {
         WSACleanup();
-        exit(1);
     }
 
-    printf("Server initialized successfuly.\n");
-
-    server_socket_init();
-    server_socket_loop();
-}
-
-void server_close() {
-    if (socket_fd != INVALID_SOCKET) {
-        closesocket(socket_fd);
-        socket_fd = INVALID_SOCKET;
-    }
-    WSACleanup();
-    printf("Server closed.\n");
+    return result;
 }

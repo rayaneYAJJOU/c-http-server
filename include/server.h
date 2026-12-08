@@ -4,7 +4,7 @@
 #define PORT "8080"
 #define BACKLOG 10
 
-void server_run();
 void server_close();
+int server_run();
 
 #endif
