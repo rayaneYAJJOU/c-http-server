@@ -1,7 +1,8 @@
 #include "server.h"
 
 int main() {
-    server_run();
+    
+    int status = server_run();
 
-    return 0;
+    return status;
 }
