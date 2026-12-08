@@ -59,7 +59,7 @@ static int server_socket_init(void) {
         return WSA_error;
     }
 
-    printf("Server socket initialized successfully: %llu\n", socket_fd);
+    printf("Server socket initialized successfully: %llu\n", (unsigned long long)socket_fd);
 
     int bind_status = bind(socket_fd, server_info->ai_addr, server_info->ai_addrlen);
 
@@ -105,7 +105,7 @@ static int server_socket_loop(void) {
     return 0;
 }
 
-// Initialize address information and run server
+// Initialize server and run it
 int server_run(void) {
     int result = EXIT_FAILURE;
     BOOL wsa_started = FALSE;
@@ -161,5 +161,7 @@ cleanup:
         WSACleanup();
     }
 
+    printf("Server closed.\n");
+    
     return result;
 }
