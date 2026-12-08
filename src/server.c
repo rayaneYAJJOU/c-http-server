@@ -23,26 +23,26 @@ BOOL WINAPI CtrlHandler(DWORD fdwCtrlType) {
     return FALSE;
 }
 
-static int ctrlc_handler_init() {
+static int ctrlc_handler_init(void) {
     return SetConsoleCtrlHandler(CtrlHandler, TRUE);
 }
 // --------------------
 
 // Initialize WinSocket2
-static int WSA_init() {
+static int WSA_init(void) {
     WSADATA wsa_data;
 
     return WSAStartup(MAKEWORD(2, 2), &wsa_data);
 }
 
-static void free_server_info() {
+static void free_server_info(void) {
     if (server_info != NULL) {
         freeaddrinfo(server_info);
         server_info = NULL;
     }
 }
 
-static void close_server_socket() {
+static void close_server_socket(void) {
     if (socket_fd != INVALID_SOCKET) {
         closesocket(socket_fd);
         socket_fd = INVALID_SOCKET;
@@ -50,7 +50,7 @@ static void close_server_socket() {
 }
 
 // Main socket() -> bind() -> listen() setup
-static int server_socket_init() {
+static int server_socket_init(void) {
     socket_fd = socket(server_info->ai_family, server_info->ai_socktype, server_info->ai_protocol);
 
     if (socket_fd == INVALID_SOCKET) {
@@ -84,7 +84,7 @@ static int server_socket_init() {
 }
 
 // Main server socket loop
-static int server_socket_loop() {
+static int server_socket_loop(void) {
     printf("Server listening on port %s. Press Ctrl+C to stop...\n", PORT);
 
     while (!stop_flag) {
