@@ -102,15 +102,6 @@ static int server_socket_loop() {
     return 0;
 }
 
-// Handle server cleanup
-void server_close() {
-    free_server_info();
-    close_server_socket();
-    WSACleanup();
-    
-    printf("Server closed.\n");
-}
-
 // Initialize address information and run server
 int server_run(void) {
     int result = EXIT_FAILURE;
