@@ -144,6 +144,8 @@ int server_run(void) {
         goto cleanup;
     }
 
+    free_server_info();
+
     status = server_socket_loop();
 
     if (status != 0) {
@@ -154,7 +156,6 @@ int server_run(void) {
     result = EXIT_SUCCESS;
 
 cleanup:
-    free_server_info();
     close_server_socket();
 
     if (wsa_started) {
