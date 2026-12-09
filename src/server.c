@@ -20,7 +20,8 @@ static LONG stop_flag = FALSE;
 
 static BOOL WINAPI CtrlHandler(DWORD fdwCtrlType) {
     if (fdwCtrlType == CTRL_C_EVENT || fdwCtrlType == CTRL_CLOSE_EVENT) {
-        return InterlockedExchange(&stop_flag, TRUE);
+        InterlockedExchange(&stop_flag, TRUE);
+        return TRUE;
     }
     return FALSE;
 }
@@ -87,10 +88,7 @@ static int handle_client_connection(void) {
     int status = add_socket_fd(client_fd);
 
     if (status != 0) {
-        if (status == ERR_ADD_SOCKET_MAX) {
-            closesocket(client_fd);
-        }
-
+        closesocket(client_fd);
         fprintf(stderr, "Failed to add client socket %llu to the pool.\n", (unsigned long long)client_fd);
         return status;
     }
@@ -109,12 +107,20 @@ static void free_server_info(void) {
 }
 
 static void free_socket_fds(void) {
+    if (socket_fds == NULL) {
+        return;
+    }
+
     for (int i = 0; i < fd_count; i++) {
         SOCKET socket_fd = socket_fds[i].fd;
         if (socket_fd != server_fd) {
             closesocket(socket_fd);
         }
     }
+
+    free(socket_fds);
+    socket_fds = NULL;
+    fd_count = 0;
 }
 
 static void close_server_socket(void) {
@@ -171,7 +177,7 @@ static int server_socket_loop(void) {
             return WSA_error;
         }
 
-        for (int i = 0; i < fd_count; i++) {
+        for (int i = 0; i < fd_count;) {
             SOCKET socket_fd = socket_fds[i].fd;
             short events = socket_fds[i].revents;
 
@@ -187,7 +193,7 @@ static int server_socket_loop(void) {
             if (events & POLLHUP) {
                 // Close and remove disconnected client.
                 printf("Client socket %llu disconnected.\n", (unsigned long long)socket_fd);
-                remove_socket_fd(socket_fd);
+                remove_socket_fd(i);
                 closesocket(socket_fd);
                 continue;
             }
@@ -203,6 +209,8 @@ static int server_socket_loop(void) {
                     // Handle client data
                 }
             }
+
+            i++;
         }
     }
 
@@ -242,7 +250,6 @@ int server_run(void) {
     }
 
     status = server_socket_init();
-    free_server_info();
 
     if (status != 0) {
         fprintf(stderr, "Socket initialization failed: %d\n", status);
@@ -262,7 +269,6 @@ int server_run(void) {
     fd_count = 1;
 
     status = server_socket_loop();
-    free_socket_fds();
 
     if (status != 0) {
         fprintf(stderr, "Socket loop failed: %d\n", status);
@@ -273,6 +279,8 @@ int server_run(void) {
 
 cleanup:
     SetConsoleCtrlHandler(CtrlHandler, FALSE);
+    free_server_info();
+    free_socket_fds();
     close_server_socket();
 
     if (wsa_started) {
