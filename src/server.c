@@ -8,20 +8,19 @@
 #include <windows.h>
 
 // Global server data
-struct addrinfo *server_info;
-SOCKET server_fd = INVALID_SOCKET; // Server socket file descriptor
+static struct addrinfo *server_info;
+static SOCKET server_fd = INVALID_SOCKET; // Server socket file descriptor
 
-int fd_count = 0;
-LPWSAPOLLFD socket_fds;
+static int fd_count = 0;
+static LPWSAPOLLFD socket_fds;
 
 // Handling program interrupt to break the main server loop and close the socket
 // --------------------
-volatile BOOL stop_flag = FALSE;
+static LONG stop_flag = FALSE;
 
-BOOL WINAPI CtrlHandler(DWORD fdwCtrlType) {
+static BOOL WINAPI CtrlHandler(DWORD fdwCtrlType) {
     if (fdwCtrlType == CTRL_C_EVENT || fdwCtrlType == CTRL_CLOSE_EVENT) {
-        stop_flag = TRUE;
-        return TRUE;
+        return InterlockedExchange(&stop_flag, TRUE);
     }
     return FALSE;
 }
@@ -38,15 +37,15 @@ static int WSA_init(void) {
     return WSAStartup(MAKEWORD(2, 2), &wsa_data);
 }
 
-static void add_socket_fd(SOCKET client_fd) {
+static int add_socket_fd(SOCKET client_fd) {
     if (client_fd == INVALID_SOCKET) {
         puts("Cannot add invalid socket");
-        return;
+        return ERR_ADD_SOCKET_INVALID;
     }
 
-    if (fd_count == POLL_SIZE) {
+    if (fd_count >= POLL_SIZE) {
         puts("Reached poll size limit for socket file descriptors.");
-        return;
+        return ERR_ADD_SOCKET_MAX;
     }
 
     socket_fds[fd_count].fd = client_fd;
@@ -54,6 +53,8 @@ static void add_socket_fd(SOCKET client_fd) {
     socket_fds[fd_count].revents = 0;
 
     fd_count++;
+
+    return 0;
 }
 
 static void remove_socket_fd(int idx) {
@@ -63,10 +64,10 @@ static void remove_socket_fd(int idx) {
 }
 
 static int handle_client_connection(void) {
-    struct sockaddr client_addr;
+    struct sockaddr_in client_addr;
     int client_addrlen = sizeof(client_addr);
 
-    SOCKET client_fd = accept(server_fd, &client_addr, &client_addrlen);
+    SOCKET client_fd = accept(server_fd, (struct sockaddr *)&client_addr, &client_addrlen);
 
     if (client_fd == INVALID_SOCKET) {
         int WSA_error = WSAGetLastError();
@@ -75,7 +76,7 @@ static int handle_client_connection(void) {
     }
 
     char ipv4_buffer[INET_ADDRSTRLEN];
-    PCSTR ntop_result = inet_ntop(AF_INET, &client_addr, ipv4_buffer, sizeof(ipv4_buffer));
+    PCSTR ntop_result = inet_ntop(AF_INET, &client_addr.sin_addr, ipv4_buffer, sizeof(ipv4_buffer));
 
     if (ntop_result == NULL) {
         int WSA_error = WSAGetLastError();
@@ -83,7 +84,17 @@ static int handle_client_connection(void) {
         ntop_result = "";
     }
 
-    add_socket_fd(client_fd);
+    int status = add_socket_fd(client_fd);
+
+    if (status != 0) {
+        if (status == ERR_ADD_SOCKET_MAX) {
+            closesocket(client_fd);
+        }
+
+        fprintf(stderr, "Failed to add client socket %llu to the pool.\n", (unsigned long long)client_fd);
+        return status;
+    }
+
     printf("Accepted new connection from %s on client socket %llu!\n", ntop_result, (unsigned long long)client_fd);
     return 0;
 }
@@ -98,9 +109,11 @@ static void free_server_info(void) {
 }
 
 static void free_socket_fds(void) {
-    if (socket_fds != NULL) {
-        free(socket_fds);
-        socket_fds = NULL;
+    for (int i = 0; i < fd_count; i++) {
+        SOCKET socket_fd = socket_fds[i].fd;
+        if (socket_fd != server_fd) {
+            closesocket(socket_fd);
+        }
     }
 }
 
@@ -149,8 +162,8 @@ static int server_socket_init(void) {
 static int server_socket_loop(void) {
     printf("Server listening on port %s. Press Ctrl+C to stop...\n", PORT);
 
-    while (!stop_flag) {
-        int poll_status = WSAPoll(socket_fds, fd_count, -1);
+    while (!InterlockedCompareExchange(&stop_flag, FALSE, FALSE)) {
+        int poll_status = WSAPoll(socket_fds, fd_count, POLL_TIMEOUT_MS);
 
         if (poll_status == SOCKET_ERROR) {
             int WSA_error = WSAGetLastError();
@@ -159,11 +172,31 @@ static int server_socket_loop(void) {
         }
 
         for (int i = 0; i < fd_count; i++) {
-            if (socket_fds[i].revents & (POLLIN | POLLHUP)) {
-                if (socket_fds[i].fd == server_fd) {
+            SOCKET socket_fd = socket_fds[i].fd;
+            short events = socket_fds[i].revents;
+
+            if (events & POLLNVAL) {
+                // Remove invalid socket.
+                continue;
+            }
+
+            if (events & POLLERR) {
+                // Handle socket error.
+            }
+
+            if (events & POLLHUP) {
+                // Close and remove disconnected client.
+                printf("Client socket %llu disconnected.\n", (unsigned long long)socket_fd);
+                remove_socket_fd(socket_fd);
+                closesocket(socket_fd);
+                continue;
+            }
+
+            if (events & POLLIN) {
+                if (socket_fd == server_fd) {
                     int status = handle_client_connection();
 
-                    if (status == 1) {
+                    if (status != 0) {
                         continue;
                     }
                 } else {
@@ -217,8 +250,15 @@ int server_run(void) {
     }
 
     socket_fds = malloc(sizeof(*socket_fds) * POLL_SIZE);
+
+    if (socket_fds == NULL) {
+        fprintf(stderr, "Failed to allocate socket poll array.\n");
+        goto cleanup;
+    }
+
     socket_fds[0].fd = server_fd;
     socket_fds[0].events = POLLIN;
+    socket_fds[0].revents = 0;
     fd_count = 1;
 
     status = server_socket_loop();
@@ -232,6 +272,7 @@ int server_run(void) {
     result = EXIT_SUCCESS;
 
 cleanup:
+    SetConsoleCtrlHandler(CtrlHandler, FALSE);
     close_server_socket();
 
     if (wsa_started) {
