@@ -12,7 +12,7 @@ static struct addrinfo *server_info;
 static SOCKET server_fd = INVALID_SOCKET; // Server socket file descriptor
 
 static int fd_count = 0;
-static LPWSAPOLLFD socket_fds;
+static LPWSAPOLLFD socket_fds = NULL;
 
 // Handling program interrupt to break the main server loop and close the socket
 // --------------------
@@ -45,6 +45,7 @@ static int add_socket_fd(SOCKET client_fd) {
     }
 
     if (fd_count >= POLL_SIZE) {
+        socket_fds[0].events = 0; // Stop polling and prevent infinite loop
         puts("Reached poll size limit for socket file descriptors.");
         return ERR_ADD_SOCKET_MAX;
     }
@@ -52,7 +53,6 @@ static int add_socket_fd(SOCKET client_fd) {
     socket_fds[fd_count].fd = client_fd;
     socket_fds[fd_count].events = POLLIN;
     socket_fds[fd_count].revents = 0;
-
     fd_count++;
 
     return 0;
@@ -60,8 +60,11 @@ static int add_socket_fd(SOCKET client_fd) {
 
 static void remove_socket_fd(int idx) {
     socket_fds[idx] = socket_fds[fd_count - 1];
-
     fd_count--;
+
+    if (fd_count < POLL_SIZE) {
+        socket_fds[0].events = POLLIN; // Restore polling
+    }
 }
 
 static int handle_client_connection(void) {
@@ -83,6 +86,16 @@ static int handle_client_connection(void) {
         int WSA_error = WSAGetLastError();
         fprintf(stderr, "Could not retrieve client IPv4 address: %d for client socket %llu\n", WSA_error, (unsigned long long)client_fd);
         ntop_result = "";
+    }
+
+    u_long mode = 1;
+    int nblock_status = ioctlsocket(client_fd, FIONBIO, &mode);
+
+    if (nblock_status == SOCKET_ERROR) {
+        int WSA_error = WSAGetLastError();
+        closesocket(client_fd);
+        fprintf(stderr, "Could not make client socket %llu non-blocking.\n", (unsigned long long)client_fd);
+        return WSA_error;
     }
 
     int status = add_socket_fd(client_fd);
@@ -183,16 +196,20 @@ static int server_socket_loop(void) {
 
             if (events & POLLNVAL) {
                 // Remove invalid socket.
+                if (socket_fd == server_fd) {
+                    return 1;
+                }
+                remove_socket_fd(i);
+                closesocket(socket_fd);
                 continue;
             }
 
             if (events & POLLERR) {
                 // Handle socket error.
-            }
+                if (socket_fd == server_fd) {
+                    return 1;
+                }
 
-            if (events & POLLHUP) {
-                // Close and remove disconnected client.
-                printf("Client socket %llu disconnected.\n", (unsigned long long)socket_fd);
                 remove_socket_fd(i);
                 closesocket(socket_fd);
                 continue;
@@ -203,11 +220,26 @@ static int server_socket_loop(void) {
                     int status = handle_client_connection();
 
                     if (status != 0) {
+                        i++;
                         continue;
                     }
                 } else {
                     // Handle client data
                 }
+            }
+
+            if (events & POLLHUP) {
+                // Close and remove disconnected client.
+                if (socket_fd == server_fd) {
+                    fprintf(stderr, "Listening socket encountered a hangup.\n");
+                    return 1;
+                }
+
+                printf("Client socket %llu disconnected.\n", (unsigned long long)socket_fd);
+
+                remove_socket_fd(i);
+                closesocket(socket_fd);
+                continue;
             }
 
             i++;
