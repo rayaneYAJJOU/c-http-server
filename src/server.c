@@ -69,7 +69,7 @@ static int server_socket_init(void) {
         return WSA_error;
     }
 
-    printf("Server socket binded successfully.\n");
+    puts("Server socket binded successfully.");
 
     int listen_status = listen(socket_fd, BACKLOG);
 
@@ -79,7 +79,7 @@ static int server_socket_init(void) {
         return WSA_error;
     }
 
-    printf("Server socket listen endpoint set successfully.\n");
+    puts("Server socket listen endpoint set successfully.");
     return 0;
 }
 
@@ -88,18 +88,8 @@ static int server_socket_loop(void) {
     printf("Server listening on port %s. Press Ctrl+C to stop...\n", PORT);
 
     while (!stop_flag) {
-        SOCKET client_socket = accept(socket_fd, NULL, NULL);
-
-        if (client_socket == INVALID_SOCKET) {
-            if (stop_flag) {
-                break;
-            }
-            printf("accept() error: %d\n", WSAGetLastError());
-            continue;
-        }
-
-        printf("Client connected!\n");
-        closesocket(client_socket);
+        puts("Waiting for a connection");
+        Sleep(1000);
     }
 
     return 0;
@@ -138,13 +128,12 @@ int server_run(void) {
     }
 
     status = server_socket_init();
+    free_server_info();
 
     if (status != 0) {
         fprintf(stderr, "Socket initialization failed: %d\n", status);
         goto cleanup;
     }
-
-    free_server_info();
 
     status = server_socket_loop();
 
@@ -162,7 +151,7 @@ cleanup:
         WSACleanup();
     }
 
-    printf("Server closed.\n");
+    puts("Server closed.");
     
     return result;
 }
