@@ -110,6 +110,38 @@ static int handle_client_connection(void) {
     return 0;
 }
 
+static int handle_client_data(int *idx) {
+    char data_buffer[CLIENT_DATA_BUFFER];
+
+    SOCKET sender_fd = socket_fds[*idx].fd;
+
+    if (sender_fd == INVALID_SOCKET) {
+        fprintf(stderr, "Could not handle client data at index %d.\n", *idx);
+        return EXIT_CLIENT_DATA_INVALID;
+    }
+
+    int res_bytes = recv(sender_fd, data_buffer, sizeof(data_buffer), 0);
+
+    if (res_bytes <= 0) {
+        if (res_bytes == 0) {
+            printf("Client socket %llu closed connection before data read.\n", (unsigned long long)sender_fd);
+        } else {
+            int WSA_error = WSAGetLastError();
+            fprintf(stderr, "Client socket data handling encountered error: %d\n", WSA_error);
+        }
+
+        closesocket(sender_fd);
+        remove_socket_fd(*idx);
+        (*idx)--;
+
+        return EXIT_CLIENT_DATA_DCERR;
+    } else {
+        printf("Data received from client socket %llu:\n%.*s", (unsigned long long)sender_fd, res_bytes, data_buffer);
+    }
+
+    return 0;
+}
+
 // Cleanup functions for allocated data
 
 static void free_server_info(void) {
@@ -224,7 +256,11 @@ static int server_socket_loop(void) {
                         continue;
                     }
                 } else {
-                    // Handle client data
+                   int status = handle_client_data(&i);
+
+                   if (status != 0) {
+                        continue;
+                   }
                 }
             }
 
