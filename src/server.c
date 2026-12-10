@@ -68,6 +68,27 @@ static void remove_socket_fd(int idx) {
     }
 }
 
+static int sendall(SOCKET socket_fd, char *data_buffer, int *len) {
+    int total = 0;
+    int bytes_left = *len;
+    int n;
+
+    while (total < *len) {
+        n = send(socket_fd, data_buffer + total, bytes_left, 0);
+
+        if (n == -1) {
+            break;
+        }
+
+        total += n;
+        bytes_left -= n;
+    }
+
+    *len = total;
+
+    return n == -1 ? -1 : 0;
+}
+
 static int handle_client_connection(void) {
     struct sockaddr_in client_addr;
     int client_addrlen = sizeof(client_addr);
