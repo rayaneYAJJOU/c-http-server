@@ -101,6 +101,11 @@ static int handle_client_connection(void) {
 
     if (client_fd == INVALID_SOCKET) {
         int WSA_error = WSAGetLastError();
+
+        if (WSA_error == WSAEWOULDBLOCK) {
+            return 0;
+        }
+
         fprintf(stderr, "Could not accept client socket: %d", WSA_error);
         return WSA_error;
     }
