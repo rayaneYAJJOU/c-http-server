@@ -68,7 +68,7 @@ static void remove_socket_fd(int idx) {
     }
 }
 
-static int sendall(SOCKET socket_fd, char *data_buffer, int *len) {
+static int send_data(SOCKET socket_fd, char *data_buffer, int *len) {
     int total = 0;
     int bytes_left = *len;
     int n;
