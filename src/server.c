@@ -254,7 +254,7 @@ static int server_socket_loop(void) {
                 int socket_error = 0;
                 int opt_len = sizeof(socket_error);
 
-                socket_error = getsockopt(socket_fd, SOL_SOCKET, SO_ERROR, (char *)&socket_error, opt_len);
+                socket_error = getsockopt(socket_fd, SOL_SOCKET, SO_ERROR, (char *)&socket_error, &opt_len);
 
                 fprintf(stderr, "Encounter polling error for client socket %llu. Error code: %d\n", (unsigned long long)socket_fd, socket_error);
 
