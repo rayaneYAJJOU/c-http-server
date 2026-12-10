@@ -2,7 +2,6 @@
 
 #include <stdio.h>
 #include <stdlib.h>
-#include <string.h>
 #include <winsock2.h>
 #include <ws2tcpip.h>
 #include <windows.h>
@@ -151,11 +150,17 @@ static int handle_client_data(int idx) {
         return EXIT_CLIENT_DATA_INVALID;
     }
 
-    int res_bytes = recv(sender_fd, data_buffer, sizeof(data_buffer), 0);
+    while (TRUE) {
+        int res_bytes = recv(sender_fd, data_buffer, sizeof(data_buffer), 0);
 
-    if (res_bytes <= 0) {
+        if (res_bytes > 0) {
+            printf("Data received from client socket %llu:\n%.*s", (unsigned long long)sender_fd, res_bytes, data_buffer);
+            continue;
+        }
+
         if (res_bytes == 0) {
             // Peer performed an orderly shutdown.
+            // Remove client and report disconnection.
             closesocket(sender_fd);
             remove_socket_fd(idx);
             return EXIT_CLIENT_DATA_DC;
@@ -165,17 +170,17 @@ static int handle_client_data(int idx) {
             int WSA_error = WSAGetLastError();
 
             if (WSA_error == WSAEWOULDBLOCK) {
-                return 0;
+                // All currently available data has been consumed.
+                break;
             }
 
+            // Handle actual socket error.
             fprintf(stderr, "Client data handling failed: %d\n", WSA_error);
 
             closesocket(sender_fd);
             remove_socket_fd(idx);
             return EXIT_CLIENT_DATA_ERR;
         }
-    } else {
-        printf("Data received from client socket %llu:\n%.*s", (unsigned long long)sender_fd, res_bytes, data_buffer);
     }
 
     return 0;
