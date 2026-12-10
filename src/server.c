@@ -231,6 +231,15 @@ static int server_socket_init(void) {
 
     puts("Server socket binded successfully.");
 
+    u_long mode = 1;
+    int nblock_status = ioctlsocket(server_fd, FIONBIO, &mode);
+
+    if (nblock_status == SOCKET_ERROR) {
+        int WSA_error = WSAGetLastError();
+        fprintf(stderr, "Could not make listening socket non-blocking: %d\n", WSA_error);
+        return WSA_error;
+    }
+
     int listen_status = listen(server_fd, BACKLOG);
 
     if (listen_status != 0) {
