@@ -44,6 +44,12 @@ static int add_socket_fd(SOCKET client_fd) {
         return ERR_ADD_SOCKET_INVALID;
     }
 
+    if (fd_count > POLL_SIZE) {
+        fprintf(stderr, "Cannot add client socket %llu to a full poll list.\n", (unsigned long long)client_fd);
+
+        return ERR_ADD_SOCKET_MAX;
+    }
+
     socket_fds[fd_count].fd = client_fd;
     socket_fds[fd_count].events = POLLIN;
     socket_fds[fd_count].revents = 0;
@@ -52,8 +58,6 @@ static int add_socket_fd(SOCKET client_fd) {
     if (fd_count == POLL_SIZE) {
         socket_fds[0].events = 0; // Stop polling and prevent infinite loop
         puts("Reached poll size limit for socket file descriptors.");
-
-        return ERR_ADD_SOCKET_MAX;
     }
 
     return 0;
