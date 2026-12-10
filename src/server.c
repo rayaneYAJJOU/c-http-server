@@ -44,16 +44,17 @@ static int add_socket_fd(SOCKET client_fd) {
         return ERR_ADD_SOCKET_INVALID;
     }
 
-    if (fd_count >= POLL_SIZE) {
-        socket_fds[0].events = 0; // Stop polling and prevent infinite loop
-        puts("Reached poll size limit for socket file descriptors.");
-        return ERR_ADD_SOCKET_MAX;
-    }
-
     socket_fds[fd_count].fd = client_fd;
     socket_fds[fd_count].events = POLLIN;
     socket_fds[fd_count].revents = 0;
     fd_count++;
+
+    if (fd_count == POLL_SIZE) {
+        socket_fds[0].events = 0; // Stop polling and prevent infinite loop
+        puts("Reached poll size limit for socket file descriptors.");
+
+        return ERR_ADD_SOCKET_MAX;
+    }
 
     return 0;
 }
@@ -110,13 +111,13 @@ static int handle_client_connection(void) {
     return 0;
 }
 
-static int handle_client_data(int *idx) {
+static int handle_client_data(int idx) {
     char data_buffer[CLIENT_DATA_BUFFER];
 
-    SOCKET sender_fd = socket_fds[*idx].fd;
+    SOCKET sender_fd = socket_fds[idx].fd;
 
     if (sender_fd == INVALID_SOCKET) {
-        fprintf(stderr, "Could not handle client data at index %d.\n", *idx);
+        fprintf(stderr, "Could not handle client data at index %d.\n", idx);
         return EXIT_CLIENT_DATA_INVALID;
     }
 
@@ -124,17 +125,25 @@ static int handle_client_data(int *idx) {
 
     if (res_bytes <= 0) {
         if (res_bytes == 0) {
-            printf("Client socket %llu closed connection before data read.\n", (unsigned long long)sender_fd);
-        } else {
-            int WSA_error = WSAGetLastError();
-            fprintf(stderr, "Client socket data handling encountered error: %d\n", WSA_error);
+            // Peer performed an orderly shutdown.
+            closesocket(sender_fd);
+            remove_socket_fd(idx);
+            return EXIT_CLIENT_DATA_DC;
         }
 
-        closesocket(sender_fd);
-        remove_socket_fd(*idx);
-        (*idx)--;
+        if (res_bytes == SOCKET_ERROR) {
+            int WSA_error = WSAGetLastError();
 
-        return EXIT_CLIENT_DATA_DCERR;
+            if (WSA_error == WSAEWOULDBLOCK) {
+                return 0;
+            }
+
+            fprintf(stderr, "Client data handling failed: %d\n", WSA_error);
+
+            closesocket(sender_fd);
+            remove_socket_fd(idx);
+            return EXIT_CLIENT_DATA_ERR;
+        }
     } else {
         printf("Data received from client socket %llu:\n%.*s", (unsigned long long)sender_fd, res_bytes, data_buffer);
     }
@@ -256,7 +265,7 @@ static int server_socket_loop(void) {
                         continue;
                     }
                 } else {
-                   int status = handle_client_data(&i);
+                   int status = handle_client_data(i);
 
                    if (status != 0) {
                         continue;
