@@ -279,9 +279,14 @@ static int server_socket_loop(void) {
                 int socket_error = 0;
                 int opt_len = sizeof(socket_error);
 
-                socket_error = getsockopt(socket_fd, SOL_SOCKET, SO_ERROR, (char *)&socket_error, &opt_len);
+                int status = getsockopt(socket_fd, SOL_SOCKET, SO_ERROR, (char *)&socket_error, &opt_len);
 
-                fprintf(stderr, "Encounter polling error for client socket %llu. Error code: %d\n", (unsigned long long)socket_fd, socket_error);
+                if (status == SOCKET_ERROR) {
+                    int WSA_error = WSAGetLastError();
+                    fprintf(stderr, "getsockopt failed: %d\n", WSA_error);
+                } else {
+                    fprintf(stderr, "Client socket %llu encountered an error: %d\n", (unsigned long long)socket_fd, socket_error);
+                }
 
                 remove_socket_fd(i);
                 closesocket(socket_fd);
