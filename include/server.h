@@ -3,7 +3,8 @@
 
 #define PORT "8080"
 #define BACKLOG 10
-#define POLL_SIZE 51
+#define MAX_CLIENTS 50
+#define POLL_SIZE (MAX_CLIENTS + 1)
 #define POLL_TIMEOUT_MS 500
 #define CLIENT_DATA_BUFFER 256
 
