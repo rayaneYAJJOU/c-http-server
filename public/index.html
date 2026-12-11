@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>HTML Test Page</title>
+  <style>
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      max-width: 800px;
+      margin: 2rem auto;
+      padding: 0 1rem;
+      line-height: 1.6;
+      color: #222;
+    }
+    header, section, footer {
+      margin-bottom: 2rem;
+      padding-bottom: 1rem;
+      border-bottom: 1px solid #ddd;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 1rem 0;
+    }
+    th, td {
+      border: 1px solid #ccc;
+      padding: 0.5rem;
+      text-align: left;
+    }
+    th {
+      background-color: #f4f4f4;
+    }
+    .form-group {
+      margin-bottom: 1rem;
+    }
+    label {
+      display: block;
+      font-weight: 600;
+      margin-bottom: 0.25rem;
+    }
+    input, select, textarea, button {
+      padding: 0.5rem;
+      font-size: 1rem;
+    }
+    #output {
+      margin-top: 1rem;
+      padding: 0.75rem;
+      background: #f0f8ff;
+      border-left: 4px solid #0066cc;
+    }
+  </style>
+</head>
+<body>
+
+  <header>
+    <h1>HTML5 Test Page</h1>
+    <p>A sample document for testing rendering, HTTP responses, forms, and DOM scripts.</p>
+    <nav>
+      <a href="#typography">Typography</a> |
+      <a href="#tables">Tables</a> |
+      <a href="#forms">Forms</a> |
+      <a href="#interactive">JavaScript</a>
+    </nav>
+  </header>
+
+  <main>
+    <section id="typography">
+      <h2>1. Typography &amp; Lists</h2>
+      <p>Standard paragraph with <strong>bold text</strong>, <em>italic text</em>, and inline <code>code</code>.</p>
+      <blockquote>"Simplicity is prerequisite for reliability." — Edsger W. Dijkstra</blockquote>
+      <ul>
+        <li>Unordered item one</li>
+        <li>Unordered item two</li>
+      </ul>
+      <ol>
+        <li>Ordered step one</li>
+        <li>Ordered step two</li>
+      </ol>
+    </section>
+
+    <section id="tables">
+      <h2>2. Data Table</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>ID</th>
+            <th>Status</th>
+            <th>Description</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>200</td>
+            <td>OK</td>
+            <td>Request succeeded</td>
+          </tr>
+          <tr>
+            <td>404</td>
+            <td>Not Found</td>
+            <td>Resource missing</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section id="forms">
+      <h2>3. Form Submission (GET / POST)</h2>
+      <form action="/submit" method="POST" id="testForm">
+        <div class="form-group">
+          <label for="username">Username</label>
+          <input type="text" id="username" name="username" placeholder="Enter name" required>
+        </div>
+        <div class="form-group">
+          <label for="role">Role</label>
+          <select id="role" name="role">
+            <option value="dev">Developer</option>
+            <option value="admin">Admin</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label for="notes">Notes</label>
+          <textarea id="notes" name="notes" rows="3" placeholder="Test payload..."></textarea>
+        </div>
+        <button type="submit">Submit Form</button>
+      </form>
+    </section>
+
+    <section id="interactive">
+      <h2>4. JavaScript &amp; Fetch Test</h2>
+      <button type="button" id="counterBtn">Clicked: 0 times</button>
+      <button type="button" id="pingBtn">Test GET /ping</button>
+      <div id="output">Ready for interaction.</div>
+    </section>
+  </main>
+
+  <footer>
+    <small>Test Document &bull; UTF-8 Encoded</small>
+  </footer>
+
+  <script>
+    let count = 0;
+    const counterBtn = document.getElementById('counterBtn');
+    const pingBtn = document.getElementById('pingBtn');
+    const output = document.getElementById('output');
+
+    counterBtn.addEventListener('click', () => {
+      count++;
+      counterBtn.textContent = `Clicked: ${count} times`;
+      output.textContent = `Button clicked at ${new Date().toLocaleTimeString()}`;
+    });
+
+    pingBtn.addEventListener('click', async () => {
+      output.textContent = 'Sending GET /ping...';
+      try {
+        const res = await fetch('/ping');
+        output.textContent = `Response status: ${res.status} ${res.statusText}`;
+      } catch (err) {
+        output.textContent = `Fetch error: ${err.message}`;
+      }
+    });
+  </script>
+
+</body>
+</html>
