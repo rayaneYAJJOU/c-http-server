@@ -72,6 +72,11 @@ static void remove_socket_fd(int idx) {
 }
 
 static int read_data(SOCKET sender_fd, char *data_buffer, int buffer_size, int *WSA_error) {
+    if (data_buffer == NULL | buffer_size == 0) {
+        puts("Cannot read client data with empty buffer.");
+        return EXIT_CLIENT_DATA_BUFFER_ERR;
+    }
+
     while (TRUE) {
         int res_bytes = recv(sender_fd, data_buffer, buffer_size, 0);
 
