@@ -161,6 +161,8 @@ static int handle_client_data(int idx) {
         if (res_bytes == 0) {
             // Peer performed an orderly shutdown.
             // Remove client and report disconnection.
+            printf("Client socket %llu disconnected.\n", (unsigned long long)sender_fd);
+
             closesocket(sender_fd);
             remove_socket_fd(idx);
             return EXIT_CLIENT_DATA_DC;
