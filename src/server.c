@@ -154,7 +154,7 @@ static int handle_client_data(int idx) {
         int res_bytes = recv(sender_fd, data_buffer, sizeof(data_buffer), 0);
 
         if (res_bytes > 0) {
-            printf("Data received from client socket %llu:\n%.*s", (unsigned long long)sender_fd, res_bytes, data_buffer);
+            printf("Data received from client socket %llu:\n%.*s\n", (unsigned long long)sender_fd, res_bytes, data_buffer);
             continue;
         }
 
