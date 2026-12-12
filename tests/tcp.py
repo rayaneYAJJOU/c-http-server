@@ -25,7 +25,7 @@ except Exception as e:
 
 # N in {10, 50, 51} simultaneous clients
 
-for N in []:
+for N in [10, 50, 51]:
     print(f"Testing {N} simultaneous clients")
 
     try:
