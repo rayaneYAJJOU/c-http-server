@@ -71,12 +71,12 @@ static void remove_socket_fd(int idx) {
     }
 }
 
-static int read_data(SOCKET sender_fd, char *data_buffer, int *WSA_error) {
+static int read_data(SOCKET sender_fd, char *data_buffer, int buffer_size, int *WSA_error) {
     while (TRUE) {
-        int res_bytes = recv(sender_fd, data_buffer, sizeof(data_buffer), 0);
+        int res_bytes = recv(sender_fd, data_buffer, buffer_size, 0);
 
         if (res_bytes > 0) {
-            printf("Data received from client socket %llu:\n%.*s\n", (unsigned long long)sender_fd, res_bytes, data_buffer);
+            printf("Data received from client socket %llu:\n%.*s", (unsigned long long)sender_fd, res_bytes, data_buffer);
             continue;
         }
 
@@ -167,7 +167,7 @@ static int handle_client_data(int idx) {
         return EXIT_CLIENT_DATA_INVALID;
     }
 
-    int status = read_data(sender_fd, data_buffer, &WSA_error);
+    int status = read_data(sender_fd, data_buffer, sizeof(data_buffer), &WSA_error);
 
     switch (status) {
         case EXIT_CLIENT_DATA_DC:
