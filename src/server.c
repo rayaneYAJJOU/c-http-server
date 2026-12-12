@@ -71,25 +71,41 @@ static void remove_socket_fd(int idx) {
     }
 }
 
-static int send_data(SOCKET socket_fd, char *data_buffer, int *len) {
-    int total = 0;
-    int bytes_left = *len;
-    int n;
+static int read_data(SOCKET sender_fd, char *data_buffer, int *WSA_error) {
+    while (TRUE) {
+        int res_bytes = recv(sender_fd, data_buffer, sizeof(data_buffer), 0);
 
-    while (total < *len) {
-        n = send(socket_fd, data_buffer + total, bytes_left, 0);
-
-        if (n == -1) {
-            break;
+        if (res_bytes > 0) {
+            printf("Data received from client socket %llu:\n%.*s\n", (unsigned long long)sender_fd, res_bytes, data_buffer);
+            continue;
         }
 
-        total += n;
-        bytes_left -= n;
+        if (res_bytes == 0) {
+            // Peer performed an orderly shutdown.
+            // Remove client and report disconnection.
+            return EXIT_CLIENT_DATA_DC;
+        }
+
+        if (res_bytes == SOCKET_ERROR) {
+            *WSA_error = WSAGetLastError();
+
+            if (*WSA_error == WSAEWOULDBLOCK) {
+                // All currently available data has been consumed.
+                break;
+            }
+
+            // Handle actual socket error.
+            return EXIT_CLIENT_DATA_ERR;
+        }
     }
 
-    *len = total;
+    return 0;
+}
 
-    return n == -1 ? -1 : 0;
+static int send_data(void) {
+    // Handle data send
+
+    return 0;
 }
 
 static int handle_client_connection(void) {
@@ -141,6 +157,7 @@ static int handle_client_connection(void) {
 }
 
 static int handle_client_data(int idx) {
+    int WSA_error;
     char data_buffer[CLIENT_DATA_BUFFER];
 
     SOCKET sender_fd = socket_fds[idx].fd;
@@ -150,42 +167,24 @@ static int handle_client_data(int idx) {
         return EXIT_CLIENT_DATA_INVALID;
     }
 
-    while (TRUE) {
-        int res_bytes = recv(sender_fd, data_buffer, sizeof(data_buffer), 0);
+    int status = read_data(sender_fd, data_buffer, &WSA_error);
 
-        if (res_bytes > 0) {
-            printf("Data received from client socket %llu:\n%.*s\n", (unsigned long long)sender_fd, res_bytes, data_buffer);
-            continue;
-        }
-
-        if (res_bytes == 0) {
-            // Peer performed an orderly shutdown.
-            // Remove client and report disconnection.
+    switch (status) {
+        case EXIT_CLIENT_DATA_DC:
             printf("Client socket %llu disconnected.\n", (unsigned long long)sender_fd);
 
             closesocket(sender_fd);
             remove_socket_fd(idx);
-            return EXIT_CLIENT_DATA_DC;
-        }
-
-        if (res_bytes == SOCKET_ERROR) {
-            int WSA_error = WSAGetLastError();
-
-            if (WSA_error == WSAEWOULDBLOCK) {
-                // All currently available data has been consumed.
-                break;
-            }
-
-            // Handle actual socket error.
+            break;
+        case EXIT_CLIENT_DATA_ERR:
             fprintf(stderr, "Client data handling failed: %d\n", WSA_error);
 
             closesocket(sender_fd);
             remove_socket_fd(idx);
-            return EXIT_CLIENT_DATA_ERR;
-        }
+            break;
     }
 
-    return 0;
+    return status;
 }
 
 // Cleanup functions for allocated data
