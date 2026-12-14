@@ -35,15 +35,39 @@ struct HttpResponse {
     HttpBody *body;
 };
 
-static int fill_string_buffer(char *buffer, int buffer_size, const char *text) {
-    if (buffer == NULL || text == NULL || buffer_size <= 0) {
+static char *duplicate_string(const char *source) {
+    if (source == NULL) {
+        puts("Cannot duplicate NULL source.");
+        return NULL;
+    }
+
+    size_t source_len = strlen(source);
+
+    if (source_len == SIZE_MAX) {
+        puts("Cannot duplicate maximum size string.");
+        return NULL;
+    }
+
+    char *copy = malloc(source_len + 1);
+    if (copy == NULL) {
+        puts("Could not allocate memory for string copy.");
+        return NULL;
+    }
+
+    memcpy(copy, source, source_len + 1);
+
+    return copy;
+}
+
+static int fill_string_buffer(char *buffer, size_t buffer_size, const char *text) {
+    if (buffer == NULL || text == NULL || buffer_size == 0) {
         puts("Cannot fill empty buffer or fill with empty text.");
         return 1;
     }
 
     int res_bytes = snprintf(buffer, buffer_size, "%s", text);
 
-    if (res_bytes < 0 || res_bytes >= buffer_size) {
+    if (res_bytes < 0 || (size_t)res_bytes >= buffer_size) {
         puts("Failed to fill buffer.");
         return 1;
     }
@@ -62,19 +86,15 @@ HttpBody *http_body_init(const unsigned char *data, size_t data_size) {
         return NULL;
     }
 
-    HttpBody *body = malloc(sizeof(*body));
+    HttpBody *body = calloc(1, sizeof(*body));
     if (body == NULL) {
         puts("Failed to allocate memory for HttpBody struct.");
         return NULL;
     }
 
-    memset(body, 0, sizeof(*body));
-
     size_t initial_cap = data_size > BODY_INITIAL_CAPACITY ? data_size : BODY_INITIAL_CAPACITY;
-    body->capacity = initial_cap;
 
     body->data = malloc(initial_cap + 1);
-
     if (body->data == NULL) {
         puts("Failed to allocate memory for HttpBody data.");
         free_http_body(body);
@@ -87,6 +107,7 @@ HttpBody *http_body_init(const unsigned char *data, size_t data_size) {
 
     body->data[data_size] = '\0';
     body->size = data_size;
+    body->capacity = initial_cap;
 
     return body;
 }
@@ -102,54 +123,44 @@ HttpHeaders *http_headers_init(const HttpHeader *header_arr, size_t headers_coun
         return NULL;
     }
 
-    HttpHeaders *headers = malloc(sizeof(*headers));
+    HttpHeaders *headers = calloc(1, sizeof(*headers));
     if (headers == NULL) {
         puts("Failed to allocate memory for HttpHeaders struct.");
         return NULL;
     }
 
-    memset(headers, 0, sizeof(*headers));
-
     size_t initial_cap = headers_count > HEADERS_INITIAL_CAPACITY ? headers_count : HEADERS_INITIAL_CAPACITY;
-    headers->capacity = initial_cap;
 
-    headers->headers = malloc(initial_cap * sizeof(*headers->headers));
+    headers->headers = calloc(initial_cap, sizeof(*headers->headers));
     if (headers->headers == NULL) {
         puts("Failed to allocate memory for HttpHeaders headers.");
         free_http_headers(headers);
         return NULL;
     }
+    headers->capacity = initial_cap;
 
     for (size_t i = 0; i < headers_count; i++) {
-        headers->headers[i].key = NULL;
-        headers->headers[i].value = NULL;
         headers->count++;
 
-        if (header_arr[i].key == NULL) {
-            puts("Cannot get key from header array for HttpHeaders struct");
+        if (header_arr[i].key == NULL || header_arr[i].value == NULL) {
+            puts("Cannot get key value pair from header array for HttpHeaders struct");
             free_http_headers(headers);
             return NULL;
         }
-        headers->headers[i].key = malloc(strlen(header_arr[i].key) + 1);
+
+        headers->headers[i].key = duplicate_string(header_arr[i].key);
         if (headers->headers[i].key == NULL) {
-            puts("Failed to allocate memory for header key for HttpHeaders struct.");
+            puts("Failed to duplicate key string for HttpHeaders struct.");
             free_http_headers(headers);
             return NULL;
         }
-        strcpy(headers->headers[i].key, header_arr[i].key);
         
-        if (header_arr[i].value == NULL) {
-            puts("Cannot get value from header array for HttpHeaders struct");
-            free_http_headers(headers);
-            return NULL;
-        }
-        headers->headers[i].value = malloc(strlen(header_arr[i].value) + 1);
+        headers->headers[i].value = duplicate_string(header_arr[i].value);
         if (headers->headers[i].value == NULL) {
-            puts("Failed to allocate memory for header value for HttpHeaders struct.");
+            puts("Failed to duplicate value string for HttpHeaders struct.");
             free_http_headers(headers);
             return NULL;
         }
-        strcpy(headers->headers[i].value, header_arr[i].value);
     }
 
     return headers;
@@ -161,39 +172,34 @@ HttpRequest *http_request_init(const char *method_string, const char *target, co
         return NULL;
     }
 
-    HttpRequest *request = malloc(sizeof(*request));
-
+    HttpRequest *request = calloc(1, sizeof(*request));
     if (request == NULL) {
         puts("Failed to allocate memory for HttpRequest struct");
         return NULL;
     }
 
-    memset(request, 0, sizeof(*request));
-
-    request->method_string = malloc(strlen(method_string) + 1);
+    request->method_string = duplicate_string(method_string);
     if (request->method_string == NULL) {
-        puts("Failed to allocate memory for HttpRequest struct method.");
+        puts("Failed to duplicate method string for HttpRequest struct.");
         free_http_request(request);
         return NULL;
     }
-    strcpy(request->method_string, method_string);
-    request->method = get_request_method(method_string);
 
-    request->target = malloc(strlen(target) + 1);
+    request->target = duplicate_string(target);
     if (request->target == NULL) {
-        puts("Failed to allocate memory for HttpRequest struct target.");
+        puts("Failed to duplicate target string for HttpRequest struct.");
         free_http_request(request);
         return NULL;
     }
-    strcpy(request->target, target);
 
-    request->version = malloc(strlen(version) + 1);
+    request->version = duplicate_string(version);
     if (request->version == NULL) {
-        puts("Failed to allocate memory for HttpRequest struct version.");
+        puts("Failed to duplicate version string for HttpRequest struct.");
         free_http_request(request);
         return NULL;
     }
-    strcpy(request->version, version);
+
+    request->method = get_request_method(method_string);
 
     HttpBody *request_body = http_body_init(body->data, body->size);
     if (request_body == NULL) {
@@ -220,22 +226,19 @@ HttpResponse *http_response_init(const char *code_string, HttpHeaders *headers, 
         return NULL;
     }
 
-    HttpResponse *response = malloc(sizeof(*response));
-
+    HttpResponse *response = calloc(1, sizeof(*response));
     if (response == NULL) {
-        puts("Failed to allocate memory for HttpResponse struct");
+        puts("Failed to allocate memory for HttpResponse struct.");
         return NULL;
     }
 
-    memset(response, 0, sizeof(*response));
-
-    response->code_string = malloc(strlen(code_string) + 1);
+    response->code_string = duplicate_string(code_string);
     if (response->code_string == NULL) {
-        puts("Failed to allocate memory for HttpResponse struct code.");
+        puts("Failed to duplicate code string for HttpResponse struct.");
         free_http_response(response);
         return NULL;
     }
-    strcpy(response->code_string, code_string);
+
     response->code = get_status_code(code_string);
 
     HttpBody *response_body = http_body_init(body->data, body->size);
@@ -255,6 +258,126 @@ HttpResponse *http_response_init(const char *code_string, HttpHeaders *headers, 
     response->headers = response_headers;
 
     return response;
+}
+
+int http_headers_add(HttpHeaders *headers, const HttpHeader header) {
+    if (headers == NULL) {
+        puts("HttpHeaders struct is NULL, cannot add headers.");
+        return 1;
+    }
+
+    if (header.key == NULL || header.value == NULL) {
+        puts("Invalid header: key or value is NULL.");
+        return 1;
+    }
+
+    if (headers->capacity >= MAX_HEADERS) {
+        puts("HttpHeaders struct reached max headers capacity.");
+        return 1;
+    }
+
+    if (headers->count == headers->capacity) {
+        size_t new_capacity;
+
+        if (headers->capacity == 0) {
+            new_capacity = HEADERS_INITIAL_CAPACITY;
+        } else {
+            if (headers->capacity > MAX_HEADERS / 2) {
+                new_capacity = MAX_HEADERS;
+            } else {
+                new_capacity = headers->capacity * 2;
+            }
+        }
+
+        if (new_capacity > MAX_HEADERS) {
+            new_capacity = MAX_HEADERS;
+        }
+
+        HttpHeader *header_arr = realloc(headers->headers, new_capacity * sizeof(*headers->headers));
+        if (header_arr == NULL) {
+            puts("Failed to allocate memory for HttpHeader array for HttpHeaders struct.");
+            return 1;
+        }
+
+        headers->headers = header_arr;
+        headers->capacity = new_capacity;
+    }
+
+    size_t index = headers->count;
+    
+    headers->headers[index].key = NULL;
+    headers->headers[index].value = NULL;
+
+    headers->headers[index].key = duplicate_string(header.key);
+    if (headers->headers[index].key == NULL) {
+        puts("Failed to duplicate header key string to add it to HttpHeaders struct.");
+        free(headers->headers[index].key);
+        return 1;
+    }
+
+    headers->headers[index].value = duplicate_string(header.value);
+    if (headers->headers[index].value == NULL) {
+        puts("Failed to duplicate header value string to add it to HttpHeaders struct.");
+        free(headers->headers[index].value);
+        return 1;
+    }
+
+    headers->count++;
+
+    return 0;
+}
+
+int http_body_append(HttpBody *body, const unsigned char *data, size_t data_size) {
+    if (body == NULL) {
+        puts("HttpBody struct is NULL.");
+        return 1;
+    }
+
+    if (data == NULL && data_size > 0) {
+        puts("Cannot initialize HttpBody struct with NULL data.");
+        return 1;
+    }
+
+    if (body->size > SIZE_MAX - 1 || data_size > SIZE_MAX - body->size) {
+        puts("HttpBody size overflow.");
+        return 1;
+    }
+
+    size_t new_size = body->size + data_size;
+    size_t new_capacity = body->capacity;
+
+    if (new_size > new_capacity) {
+        if (new_capacity == 0) {
+            new_capacity = 1;
+        }
+
+        while (new_capacity < new_size) {
+            if (new_capacity > (SIZE_MAX - 1) / 2) {
+                new_capacity = new_size;
+                break;
+            }
+
+            new_capacity *= 2;
+        }
+
+        unsigned char *data_buffer = realloc(body->data, new_capacity + 1);
+        if (data_buffer == NULL) {
+            puts("Failed to reallocate HttpBody data.");
+            return 1;
+        }
+
+        body->data = data_buffer;
+        body->capacity = new_capacity;
+    }
+
+    if (data_size > 0) {
+        memcpy(body->data + body->size, data, data_size);
+    }
+
+    body->data[new_size] = '\0';
+    body->size = new_size;
+
+    return 0;
 }
 
  void free_http_body(HttpBody *body) {
@@ -304,8 +427,8 @@ void free_http_response(HttpResponse *response) {
     free(response);
 }
 
-int parse_status_code(HttpStatusCode code, char *buffer, int buffer_size) {
-    if (buffer == NULL || buffer_size <= 0) {
+int parse_status_code(HttpStatusCode code, char *buffer, size_t buffer_size) {
+    if (buffer == NULL || buffer_size == 0) {
         puts("Cannot set status code for empty buffer.");
         return 1;
     }
@@ -373,8 +496,8 @@ HttpStatusCode get_status_code(const char *code) {
     return HTTP_CODE_UNKNOWN;
 }
 
-int parse_request_method(HttpRequestMethod method, char *buffer, int buffer_size) {
-    if (buffer == NULL || buffer_size <= 0) {
+int parse_request_method(HttpRequestMethod method, char *buffer, size_t buffer_size) {
+    if (buffer == NULL || buffer_size == 0) {
         puts("Cannot set request method for empty buffer.");
         return 1;
     }

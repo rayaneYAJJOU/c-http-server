@@ -47,13 +47,16 @@ HttpHeaders *http_headers_init(const HttpHeader *header_arr, size_t headers_coun
 HttpRequest *http_request_init(const char *method_string, const char *target, const char *version, HttpHeaders *headers, HttpBody *body);
 HttpResponse *http_response_init(const char *code_string, HttpHeaders *headers, HttpBody *body);
 
+int http_headers_add(HttpHeaders *headers, const HttpHeader header);
+int http_body_append(HttpBody *body, const unsigned char *data, size_t data_size);
+
 void free_http_body(HttpBody *body);
 void free_http_headers(HttpHeaders *headers);
 void free_http_request(HttpRequest *request);
 void free_http_response(HttpResponse *response);
 
-int parse_status_code(HttpStatusCode code, char *buffer, int buffer_size);
-int parse_request_method(HttpRequestMethod method, char *buffer, int buffer_size);
+int parse_status_code(HttpStatusCode code, char *buffer, size_t buffer_size);
+int parse_request_method(HttpRequestMethod method, char *buffer, size_t buffer_size);
 
 HttpStatusCode get_status_code(const char *code);
 HttpRequestMethod get_request_method(const char *method);
