@@ -11,29 +11,18 @@ struct HttpBody {
     size_t capacity;
 };
 
+struct HttpHeader {
+    char *key;
+    char *value;
+};
+
 struct HttpHeaders {
     HttpHeader *headers;
     size_t count;
     size_t capacity;
 };
 
-struct HttpRequest {
-    HttpRequestMethod method;
-    char *method_string;
-    char *target;
-    char *version;
-    
-    HttpHeaders *headers;
-    HttpBody *body;
-};
-
-struct HttpResponse {
-    HttpStatusCode code;
-    char *code_string;
-
-    HttpHeaders *headers;
-    HttpBody *body;
-};
+// Utility functions
 
 static char *duplicate_string(const char *source) {
     if (source == NULL) {
@@ -75,7 +64,18 @@ static int fill_string_buffer(char *buffer, size_t buffer_size, const char *text
     return 0;
 }
 
-HttpBody *http_body_init(const unsigned char *data, size_t data_size) {
+// HttpBody
+
+static void free_http_body(HttpBody *body) {
+    if (body == NULL) {
+        return;
+    }
+
+    free(body->data);
+    free(body);
+}
+
+static HttpBody *http_body_init(const unsigned char *data, size_t data_size) {
     if (data == NULL && data_size > 0) {
         puts("Cannot initialize HttpBody struct with NULL data.");
         return NULL;
@@ -112,7 +112,76 @@ HttpBody *http_body_init(const unsigned char *data, size_t data_size) {
     return body;
 }
 
-HttpHeaders *http_headers_init(const HttpHeader *header_arr, size_t headers_count) {
+static int http_body_append(HttpBody *body, const unsigned char *data, size_t data_size) {
+    if (body == NULL) {
+        puts("HttpBody struct is NULL.");
+        return 1;
+    }
+
+    if (data == NULL && data_size > 0) {
+        puts("Cannot initialize HttpBody struct with NULL data.");
+        return 1;
+    }
+
+    if (body->size > SIZE_MAX - 1 || data_size > SIZE_MAX - body->size) {
+        puts("HttpBody size overflow.");
+        return 1;
+    }
+
+    size_t new_size = body->size + data_size;
+    size_t new_capacity = body->capacity;
+
+    if (new_size > new_capacity) {
+        if (new_capacity == 0) {
+            new_capacity = 1;
+        }
+
+        while (new_capacity < new_size) {
+            if (new_capacity > (SIZE_MAX - 1) / 2) {
+                new_capacity = new_size;
+                break;
+            }
+
+            new_capacity *= 2;
+        }
+
+        unsigned char *data_buffer = realloc(body->data, new_capacity + 1);
+        if (data_buffer == NULL) {
+            puts("Failed to reallocate HttpBody data.");
+            return 1;
+        }
+
+        body->data = data_buffer;
+        body->capacity = new_capacity;
+    }
+
+    if (data_size > 0) {
+        memcpy(body->data + body->size, data, data_size);
+    }
+
+    body->data[new_size] = '\0';
+    body->size = new_size;
+
+    return 0;
+}
+
+// HttpHeaders
+
+static void free_http_headers(HttpHeaders *headers) {
+    if (headers == NULL) {
+        return;
+    }
+
+    for (size_t i = 0; i < headers->count; i++) {
+        free(headers->headers[i].key);
+        free(headers->headers[i].value);
+    }
+
+    free(headers->headers);
+    free(headers);
+}
+
+static HttpHeaders *http_headers_init(const HttpHeader *header_arr, size_t headers_count) {
     if (header_arr == NULL && headers_count > 0) {
         puts("Cannot initialize HttpHeaders with NULL header array.");
         return NULL;
@@ -164,6 +233,73 @@ HttpHeaders *http_headers_init(const HttpHeader *header_arr, size_t headers_coun
     }
 
     return headers;
+}
+
+static int http_headers_add(HttpHeaders *headers, const HttpHeader header) {
+    if (headers == NULL) {
+        puts("HttpHeaders struct is NULL, cannot add headers.");
+        return 1;
+    }
+
+    if (header.key == NULL || header.value == NULL) {
+        puts("Invalid header: key or value is NULL.");
+        return 1;
+    }
+
+    if (headers->capacity >= MAX_HEADERS) {
+        puts("HttpHeaders struct reached max headers capacity.");
+        return 1;
+    }
+
+    if (headers->count == headers->capacity) {
+        size_t new_capacity;
+
+        if (headers->capacity == 0) {
+            new_capacity = HEADERS_INITIAL_CAPACITY;
+        } else {
+            if (headers->capacity > MAX_HEADERS / 2) {
+                new_capacity = MAX_HEADERS;
+            } else {
+                new_capacity = headers->capacity * 2;
+            }
+        }
+
+        if (new_capacity > MAX_HEADERS) {
+            new_capacity = MAX_HEADERS;
+        }
+
+        HttpHeader *header_arr = realloc(headers->headers, new_capacity * sizeof(*headers->headers));
+        if (header_arr == NULL) {
+            puts("Failed to allocate memory for HttpHeader array for HttpHeaders struct.");
+            return 1;
+        }
+
+        headers->headers = header_arr;
+        headers->capacity = new_capacity;
+    }
+
+    size_t index = headers->count;
+    
+    headers->headers[index].key = NULL;
+    headers->headers[index].value = NULL;
+
+    headers->headers[index].key = duplicate_string(header.key);
+    if (headers->headers[index].key == NULL) {
+        puts("Failed to duplicate header key string to add it to HttpHeaders struct.");
+        free(headers->headers[index].key);
+        return 1;
+    }
+
+    headers->headers[index].value = duplicate_string(header.value);
+    if (headers->headers[index].value == NULL) {
+        puts("Failed to duplicate header value string to add it to HttpHeaders struct.");
+        free(headers->headers[index].value);
+        return 1;
+    }
+
+    headers->count++;
+
+    return 0;
 }
 
 HttpRequest *http_request_init(const char *method_string, const char *target, const char *version, HttpHeaders *headers, HttpBody *body) {
@@ -258,149 +394,6 @@ HttpResponse *http_response_init(const char *code_string, HttpHeaders *headers, 
     response->headers = response_headers;
 
     return response;
-}
-
-int http_headers_add(HttpHeaders *headers, const HttpHeader header) {
-    if (headers == NULL) {
-        puts("HttpHeaders struct is NULL, cannot add headers.");
-        return 1;
-    }
-
-    if (header.key == NULL || header.value == NULL) {
-        puts("Invalid header: key or value is NULL.");
-        return 1;
-    }
-
-    if (headers->capacity >= MAX_HEADERS) {
-        puts("HttpHeaders struct reached max headers capacity.");
-        return 1;
-    }
-
-    if (headers->count == headers->capacity) {
-        size_t new_capacity;
-
-        if (headers->capacity == 0) {
-            new_capacity = HEADERS_INITIAL_CAPACITY;
-        } else {
-            if (headers->capacity > MAX_HEADERS / 2) {
-                new_capacity = MAX_HEADERS;
-            } else {
-                new_capacity = headers->capacity * 2;
-            }
-        }
-
-        if (new_capacity > MAX_HEADERS) {
-            new_capacity = MAX_HEADERS;
-        }
-
-        HttpHeader *header_arr = realloc(headers->headers, new_capacity * sizeof(*headers->headers));
-        if (header_arr == NULL) {
-            puts("Failed to allocate memory for HttpHeader array for HttpHeaders struct.");
-            return 1;
-        }
-
-        headers->headers = header_arr;
-        headers->capacity = new_capacity;
-    }
-
-    size_t index = headers->count;
-    
-    headers->headers[index].key = NULL;
-    headers->headers[index].value = NULL;
-
-    headers->headers[index].key = duplicate_string(header.key);
-    if (headers->headers[index].key == NULL) {
-        puts("Failed to duplicate header key string to add it to HttpHeaders struct.");
-        free(headers->headers[index].key);
-        return 1;
-    }
-
-    headers->headers[index].value = duplicate_string(header.value);
-    if (headers->headers[index].value == NULL) {
-        puts("Failed to duplicate header value string to add it to HttpHeaders struct.");
-        free(headers->headers[index].value);
-        return 1;
-    }
-
-    headers->count++;
-
-    return 0;
-}
-
-int http_body_append(HttpBody *body, const unsigned char *data, size_t data_size) {
-    if (body == NULL) {
-        puts("HttpBody struct is NULL.");
-        return 1;
-    }
-
-    if (data == NULL && data_size > 0) {
-        puts("Cannot initialize HttpBody struct with NULL data.");
-        return 1;
-    }
-
-    if (body->size > SIZE_MAX - 1 || data_size > SIZE_MAX - body->size) {
-        puts("HttpBody size overflow.");
-        return 1;
-    }
-
-    size_t new_size = body->size + data_size;
-    size_t new_capacity = body->capacity;
-
-    if (new_size > new_capacity) {
-        if (new_capacity == 0) {
-            new_capacity = 1;
-        }
-
-        while (new_capacity < new_size) {
-            if (new_capacity > (SIZE_MAX - 1) / 2) {
-                new_capacity = new_size;
-                break;
-            }
-
-            new_capacity *= 2;
-        }
-
-        unsigned char *data_buffer = realloc(body->data, new_capacity + 1);
-        if (data_buffer == NULL) {
-            puts("Failed to reallocate HttpBody data.");
-            return 1;
-        }
-
-        body->data = data_buffer;
-        body->capacity = new_capacity;
-    }
-
-    if (data_size > 0) {
-        memcpy(body->data + body->size, data, data_size);
-    }
-
-    body->data[new_size] = '\0';
-    body->size = new_size;
-
-    return 0;
-}
-
- void free_http_body(HttpBody *body) {
-    if (body == NULL) {
-        return;
-    }
-
-    free(body->data);
-    free(body);
-}
-
-void free_http_headers(HttpHeaders *headers) {
-    if (headers == NULL) {
-        return;
-    }
-
-    for (size_t i = 0; i < headers->count; i++) {
-        free(headers->headers[i].key);
-        free(headers->headers[i].value);
-    }
-
-    free(headers->headers);
-    free(headers);
 }
 
 void free_http_request(HttpRequest *request) {

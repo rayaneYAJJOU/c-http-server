@@ -46,27 +46,31 @@ typedef enum HttpSerializeResult {
     HTTP_SERIALIZE_SUCCESS = 0
 } HttpSerializeResult;
 
-typedef struct HttpHeader {
-    char *key;
-    char *value;
-} HttpHeader;
-
-typedef struct HttpBody HttpBody;
+typedef struct HttpHeader HttpHeader;
 typedef struct HttpHeaders HttpHeaders;
+typedef struct HttpBody HttpBody;
 
-typedef struct HttpRequest HttpRequest;
-typedef struct HttpResponse HttpResponse;
+typedef struct HttpRequest {
+    HttpRequestMethod method;
+    char *method_string;
+    char *target;
+    char *version;
+    
+    HttpHeaders *headers;
+    HttpBody *body;
+} HttpRequest;
 
-HttpBody *http_body_init(const unsigned char *data, size_t data_size);
-HttpHeaders *http_headers_init(const HttpHeader *header_arr, size_t headers_count);
+typedef struct HttpResponse {
+    HttpStatusCode code;
+    char *code_string;
+
+    HttpHeaders *headers;
+    HttpBody *body;
+} HttpResponse;
+
 HttpRequest *http_request_init(const char *method_string, const char *target, const char *version, HttpHeaders *headers, HttpBody *body);
 HttpResponse *http_response_init(const char *code_string, HttpHeaders *headers, HttpBody *body);
 
-int http_headers_add(HttpHeaders *headers, const HttpHeader header);
-int http_body_append(HttpBody *body, const unsigned char *data, size_t data_size);
-
-void free_http_body(HttpBody *body);
-void free_http_headers(HttpHeaders *headers);
 void free_http_request(HttpRequest *request);
 void free_http_response(HttpResponse *response);
 
