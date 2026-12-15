@@ -1,4 +1,5 @@
 #include "server.h"
+#include "http.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -71,24 +72,24 @@ static void remove_socket_fd(int idx) {
     }
 }
 
-static int read_data(SOCKET sender_fd, char *data_buffer, int buffer_size, int *WSA_error) {
+static int read_data(SOCKET sender_fd, unsigned char *data_buffer, int buffer_size, int *WSA_error) {
     if (data_buffer == NULL || buffer_size == 0) {
         puts("Cannot read client data with empty buffer.");
-        return EXIT_CLIENT_DATA_BUFFER_ERR;
+        return READ_DATA_BUFFER_ERR;
     }
 
     while (TRUE) {
-        int res_bytes = recv(sender_fd, data_buffer, buffer_size, 0);
+        int res_bytes = recv(sender_fd, (char *)data_buffer, buffer_size, 0);
 
         if (res_bytes > 0) {
-            printf("Data received from client socket %llu:\n%.*s", (unsigned long long)sender_fd, res_bytes, data_buffer);
+            printf("Data received from client socket %llu:\n%.*s\n", (unsigned long long)sender_fd, res_bytes, (char *)data_buffer);
             continue;
         }
 
         if (res_bytes == 0) {
             // Peer performed an orderly shutdown.
             // Remove client and report disconnection.
-            return EXIT_CLIENT_DATA_DC;
+            return READ_DATA_DC;
         }
 
         if (res_bytes == SOCKET_ERROR) {
@@ -96,21 +97,45 @@ static int read_data(SOCKET sender_fd, char *data_buffer, int buffer_size, int *
 
             if (*WSA_error == WSAEWOULDBLOCK) {
                 // All currently available data has been consumed.
-                break;
+                return READ_DATA_SUCCESS;
             }
 
             // Handle actual socket error.
-            return EXIT_CLIENT_DATA_ERR;
+            return READ_DATA_ERR;
         }
     }
-
-    return 0;
 }
 
-static int send_data(void) {
-    // Handle data send
+static int send_data(SOCKET client_fd, const char *data_buffer, int buffer_size, int *WSA_error) {
+    if (data_buffer == NULL || buffer_size == 0) {
+        puts("Cannot send client data with empty buffer.");
+        return SEND_DATA_BUFFER_ERR;
+    }
 
-    return 0;
+    while (TRUE) {
+        int res_bytes = send(client_fd, data_buffer, buffer_size, 0);
+
+        if (res_bytes > 0) {
+            printf("Data sent tos client socket %llu:\n%.*s\n", (unsigned long long)client_fd, res_bytes, data_buffer);
+            continue;
+        }
+
+        if (res_bytes == 0) {
+            return SEND_DATA_DC;
+        }
+
+        if (res_bytes == SOCKET_ERROR) {
+            *WSA_error = WSAGetLastError();
+
+            if (*WSA_error == WSAEWOULDBLOCK) {
+                // All currently available data has been consumed.
+                return SEND_DATA_SUCCESS;
+            }
+
+            // Handle actual socket error.
+            return SEND_DATA_ERR;
+        }
+    }
 }
 
 static int handle_client_connection(void) {
@@ -162,34 +187,49 @@ static int handle_client_connection(void) {
 }
 
 static int handle_client_data(int idx) {
-    int WSA_error;
-    char data_buffer[CLIENT_DATA_BUFFER];
+    int WSA_read_error, WSA_send_error;
+    unsigned char read_data_buffer[CLIENT_DATA_BUFFER];
+    memset(read_data_buffer, 0, sizeof(read_data_buffer));
 
     SOCKET sender_fd = socket_fds[idx].fd;
 
     if (sender_fd == INVALID_SOCKET) {
         fprintf(stderr, "Could not handle client data at index %d.\n", idx);
-        return EXIT_CLIENT_DATA_INVALID;
+        return READ_DATA_INVALID;
     }
 
-    int status = read_data(sender_fd, data_buffer, sizeof(data_buffer), &WSA_error);
+    int read_status = read_data(sender_fd, read_data_buffer, sizeof(read_data_buffer), &WSA_read_error);
 
-    switch (status) {
-        case EXIT_CLIENT_DATA_DC:
+    switch (read_status) {
+        case READ_DATA_DC:
             printf("Client socket %llu disconnected.\n", (unsigned long long)sender_fd);
 
             closesocket(sender_fd);
             remove_socket_fd(idx);
             break;
-        case EXIT_CLIENT_DATA_ERR:
-            fprintf(stderr, "Client data handling failed: %d\n", WSA_error);
+        case READ_DATA_ERR:
+            fprintf(stderr, "Client data handling failed: %d\n", WSA_read_error);
 
             closesocket(sender_fd);
             remove_socket_fd(idx);
             break;
     }
 
-    return status;
+    if (read_status != 0) {
+        return 1;
+    }
+
+    HttpParseResult parse_result = HTTP_PARSE_INCOMPLETE;
+    HttpRequest *request = parse_http_request(read_data_buffer, strlen((const char *)read_data_buffer), &parse_result);
+
+    if (parse_result == HTTP_PARSE_INCOMPLETE || parse_result == HTTP_PARSE_ERROR) {
+        puts("Failed to parse HTTP request from client data.");
+        free_http_request(request);
+        return 1;
+    }
+
+    free_http_request(request);
+    return 0;
 }
 
 // Cleanup functions for allocated data
@@ -241,7 +281,7 @@ static int server_socket_init(void) {
 
     if (bind_status != 0) {
         int WSA_error = WSAGetLastError();
-        fprintf(stderr, "Server socket failed to bind: %d", WSA_error);
+        fprintf(stderr, "Server socket failed to bind: %d\n", WSA_error);
         return WSA_error;
     }
 

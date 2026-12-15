@@ -167,7 +167,7 @@ HttpHeaders *http_headers_init(const HttpHeader *header_arr, size_t headers_coun
 }
 
 HttpRequest *http_request_init(const char *method_string, const char *target, const char *version, HttpHeaders *headers, HttpBody *body) {
-    if (method_string == NULL || target == NULL || version == NULL || headers == NULL || body == NULL) {
+    if (method_string == NULL || target == NULL || version == NULL || headers == NULL) {
         puts("Cannot initialize HttpRequest struct because one of the arguments is empty.");
         return NULL;
     }
@@ -454,6 +454,12 @@ int parse_status_code(HttpStatusCode code, char *buffer, size_t buffer_size) {
         case HTTP_METHOD_NOT_ALLOWED:
             status_code = "405 Method Not Allowed";
             break;
+        case HTTP_URI_TOO_LONG:
+            status_code = "414 URI Too Long";
+            break;
+        case HTTP_REQUEST_HEADER_FIELD_TOO_LARGE:
+            status_code = "431 Request Header Field Too Large";
+            break;
         case HTTP_INTERNAL_SERVER_ERROR:
             status_code = "500 Internal Server Error";
             break;
@@ -487,6 +493,10 @@ HttpStatusCode get_status_code(const char *code) {
         return HTTP_NOT_FOUND;
     } else if (strcmp(code, "405") == 0) {
         return HTTP_METHOD_NOT_ALLOWED;
+    } else if (strcmp(code, "414") == 0) {
+        return HTTP_URI_TOO_LONG;
+    } else if (strcmp(code, "431") == 0) {
+        return HTTP_REQUEST_HEADER_FIELD_TOO_LARGE;
     } else if (strcmp(code, "500") == 0) {
         return HTTP_INTERNAL_SERVER_ERROR;
     } else if (strcmp(code, "505") == 0) {
@@ -553,4 +563,175 @@ HttpRequestMethod get_request_method(const char *method) {
     }
 
     return HTTP_METHOD_UNKNOWN;
+}
+
+HttpRequest *parse_http_request(const unsigned char *byte_data, size_t data_size, HttpParseResult *parse_result) {
+    if (byte_data == NULL || data_size == 0  || parse_result == NULL) {
+        puts("Cannot parse HTTP request because one of the arguments is missing.");
+        *parse_result = HTTP_PARSE_ERROR;
+        return NULL;
+    }
+
+    HttpRequest *request = NULL;
+
+    const char *first_space = strchr((const char *)byte_data, ' ');
+    if (first_space == NULL) {
+        puts("Could not find first space.");
+        return NULL;
+    }
+    size_t method_size = (size_t)(first_space - (char *)byte_data);
+
+    const char *second_space = strchr(first_space + 1, ' ');
+    if (second_space == NULL) {
+        puts("Could not find second space.");
+        return NULL;
+    }
+    size_t target_size = (size_t)(second_space - first_space - 1);
+
+    const char *first_linebr = strstr(second_space + 1, "\r\n");
+    if (first_linebr == NULL) {
+        puts("Could not find first line break.");
+        return NULL;
+    }
+    size_t version_size = (size_t)(first_linebr - second_space - 1);
+
+    char *first_line = duplicate_string((const char *)byte_data);
+    if (first_line == NULL) {
+        puts("Could not duplicate HTTP request data to get first line.");
+        return NULL;
+    }
+    first_line[method_size + target_size + version_size + 2] = '\0';
+
+    char method_string[method_size + 1], target[target_size + 1], version[version_size + 1];
+    int scan_res = sscanf(first_line, "%s %s %s", method_string, target, version);
+
+    if (scan_res < 3) {
+        puts("Could not scan all fields in first line of HTTP request.");
+        free(first_line);
+        return NULL;
+    }
+
+    char *headers_start = strstr((const char *)byte_data, "\r\n");
+    if (headers_start == NULL) {
+        puts("Could not find start of HTTP requeest headers.");
+        goto cleanup;
+    }
+
+    char *headers_end = strstr((const char *)byte_data, "\r\n\r\n");
+    if (headers_end == NULL) {
+        puts("Could not find end of HTTP requeest headers.");
+        goto cleanup;
+    }
+
+    size_t headers_size = (size_t)(headers_end - headers_start - 2);
+
+    char *headers_data = duplicate_string(headers_start + 2);
+    if (headers_data == NULL) {
+        puts("Could not duplicate HTTP request headers data.");
+        goto cleanup;
+    }
+    headers_data[headers_size] = '\0';
+
+    char *body_data = duplicate_string(headers_end + 4);
+    if (body_data == NULL) {
+        puts("Could not duplicate HTTP request body data.");
+        goto cleanup;
+    }
+    size_t body_size = strlen(body_data);
+    body_data[body_size] = '\0';
+    
+    //printf("Data size: %llu\n", data_size);
+    //printf("Start line: %s %s %s\n", method_string, target, version);
+    //printf("Body data:\n%s\n", body_data);
+    //printf("Body size: %llu\n", body_size);
+    //printf("Headers size: %llu\n", headers_size);
+
+    HttpHeader *headers_arr = calloc(1, sizeof(*headers_arr));
+    if (headers_arr == NULL) {
+        puts("Could not allocate memory for headers array for HTTP request.");
+        goto cleanup;
+    }
+
+    size_t idx = 0;
+
+    //puts("Headers content:");
+
+    for (char *headers_ptr = headers_start + 2;headers_ptr < headers_end;) {
+
+        char *headers_endl = strstr(headers_ptr, "\r\n");
+        if (headers_endl == NULL) {
+            puts("Encountered error with headers pointer.");
+            goto cleanup;
+        }
+
+        char *key_end = strchr(headers_ptr, ':');
+        if (key_end == NULL) {
+            puts("Could not find headers key.");
+            goto cleanup;
+        }
+
+        // size_t line_size = (size_t)(headers_endl - headers_ptr);
+        size_t key_size = (size_t)(key_end - headers_ptr);
+        size_t value_size = (size_t)(headers_endl - key_end - 2);
+
+        headers_arr[idx].key = duplicate_string(headers_ptr);
+        if (headers_arr[idx].key == NULL) {
+            puts("Failed to duplicate string for header key.");
+            goto cleanup;
+        }
+
+        headers_arr[idx].value = duplicate_string(key_end + 2);
+        if (headers_arr[idx].value == NULL) {
+            puts("Failed to duplicate string for header value.");
+            goto cleanup;
+        }
+
+        headers_arr[idx].key[key_size] = '\0';
+        headers_arr[idx].value[value_size] = '\0';
+
+        //printf("idx: %llu\nHeader key: %s\nHeader value: %s\n", idx, headers_arr[idx].key, headers_arr[idx].value);
+        idx++;
+
+        HttpHeader *temp_arr = realloc(headers_arr, (idx + 1) * sizeof(*headers_arr));
+        if (temp_arr == NULL) {
+            puts("Failed to reallocate memory for HttpHeader struct for HTTP request.");
+            goto cleanup;
+        }
+        headers_arr = temp_arr;
+        headers_ptr = headers_endl + 2;
+    }
+
+    //printf("Headers count: %llu\n", idx);
+
+    HttpBody *request_body = http_body_init((const unsigned char *)body_data, body_size);
+    if (request_body == NULL) {
+        puts("Failed to initializee HttpBody struct for HTTP request.");
+        goto cleanup;
+    }
+
+    HttpHeaders *request_headers = http_headers_init(headers_arr, idx);
+    if (request_headers == NULL) {
+        puts("Failed to initialize HttpHeaders struct for HTTP request.");
+        goto cleanup;
+    }
+
+    request = http_request_init(method_string, target, version, request_headers, request_body);
+    if (request == NULL) {
+        puts("Failed to initialize HttpRequest struct for HTTP request.");
+        goto cleanup;
+    }
+
+    
+
+cleanup:
+    free(headers_arr);
+    free(body_data);
+    free(headers_data);
+    free(first_line);
+    *parse_result = request == NULL ? HTTP_PARSE_ERROR : HTTP_PARSE_SUCCESS;
+    return request;
+}
+
+HttpSerializeResult serialize_http_response(const HttpResponse *response, unsigned char *byte_buffer, size_t buffer_size, size_t *sent) {
+    
 }

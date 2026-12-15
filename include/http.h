@@ -7,6 +7,7 @@
 #define MAX_HEADERS 128
 
 #define BODY_INITIAL_CAPACITY 4096
+#define HEADERS_BUFFER_SIZE 4096
 #define HEADERS_INITIAL_CAPACITY 10
 
 typedef enum HttpStatusCode {
@@ -17,6 +18,8 @@ typedef enum HttpStatusCode {
     HTTP_FORBIDDEN = 403,
     HTTP_NOT_FOUND = 404,
     HTTP_METHOD_NOT_ALLOWED = 405,
+    HTTP_URI_TOO_LONG = 414,
+    HTTP_REQUEST_HEADER_FIELD_TOO_LARGE = 431,
     HTTP_INTERNAL_SERVER_ERROR = 500,
     HTTP_HTTP_VERSION_NOT_SUPPORTED = 505
 } HttpStatusCode;
@@ -73,7 +76,9 @@ int parse_request_method(HttpRequestMethod method, char *buffer, size_t buffer_s
 HttpStatusCode get_status_code(const char *code);
 HttpRequestMethod get_request_method(const char *method);
 
-HttpRequest *parse_http_request(const unsigned char *byte_data, size_t data_size, size_t *read, HttpParseResult *result);
+HttpRequest *parse_http_request(const unsigned char *byte_data, size_t data_size, HttpParseResult *result);
 HttpSerializeResult serialize_http_response(const HttpResponse *response, unsigned char *byte_buffer, size_t buffer_size, size_t *sent);
+
+HttpSerializeResult handle_http_request(const unsigned char *byte_data, size_t data_size, size_t *sent);
 
 #endif
