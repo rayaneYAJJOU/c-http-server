@@ -18,6 +18,7 @@ add_executable(${PROJECT_NAME}
     src/server.c
     src/http.c
     src/router.c
+    src/utils.c
 )
 
 target_include_directories(${PROJECT_NAME} PRIVATE
