@@ -732,6 +732,6 @@ cleanup:
     return request;
 }
 
-HttpSerializeResult serialize_http_response(const HttpResponse *response, unsigned char *byte_buffer, size_t buffer_size, size_t *sent) {
+HttpSerializeResult serialize_http_response(const HttpResponse *response, unsigned char *byte_buffer, size_t buffer_size) {
     
 }

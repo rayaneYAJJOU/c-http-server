@@ -106,14 +106,14 @@ static int read_data(SOCKET sender_fd, unsigned char *data_buffer, int buffer_si
     }
 }
 
-static int send_data(SOCKET client_fd, const unsigned char *data_buffer, int buffer_size, int *WSA_error) {
+static int send_data(SOCKET client_fd, unsigned char *data_buffer, int buffer_size, int *WSA_error) {
     if (data_buffer == NULL || buffer_size == 0) {
         puts("Cannot send client data with empty buffer.");
         return SEND_DATA_BUFFER_ERR;
     }
 
     while (TRUE) {
-        int res_bytes = send(client_fd, data_buffer, buffer_size, 0);
+        int res_bytes = send(client_fd, (const char *)data_buffer, buffer_size, 0);
 
         if (res_bytes > 0) {
             printf("Data sent tos client socket %llu:\n%.*s\n", (unsigned long long)client_fd, res_bytes, (char *)data_buffer);

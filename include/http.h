@@ -36,14 +36,14 @@ typedef enum HttpRequestMethod {
 
 typedef enum HttpParseResult {
     HTTP_PARSE_ERROR = -1,
-    HTTP_PARSE_INCOMPLETE = 0,
-    HTTP_PARSE_SUCCESS = 1
+    HTTP_PARSE_INCOMPLETE = 1,
+    HTTP_PARSE_SUCCESS = 0
 } HttpParseResult;
 
 typedef enum HttpSerializeResult {
     HTTP_SERIALIZE_ERROR = -1,
-    HTTP_SERIALIZE_BUFFER_TOO_SMALL = 0,
-    HTTP_SERIALIZE_SUCCESS = 1
+    HTTP_SERIALIZE_INCOMPLETE = 1,
+    HTTP_SERIALIZE_SUCCESS = 0
 } HttpSerializeResult;
 
 typedef struct HttpHeader {
@@ -77,8 +77,6 @@ HttpStatusCode get_status_code(const char *code);
 HttpRequestMethod get_request_method(const char *method);
 
 HttpRequest *parse_http_request(const unsigned char *byte_data, size_t data_size, HttpParseResult *result);
-HttpSerializeResult serialize_http_response(const HttpResponse *response, unsigned char *byte_buffer, size_t buffer_size, size_t *sent);
-
-HttpSerializeResult handle_http_request(const unsigned char *byte_data, size_t data_size, size_t *sent);
+HttpSerializeResult serialize_http_response(const HttpResponse *response, unsigned char *byte_buffer, size_t buffer_size);
 
 #endif
