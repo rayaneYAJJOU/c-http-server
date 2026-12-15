@@ -1,4 +1,5 @@
 #include "http.h"
+#include "utils.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -22,51 +23,9 @@ struct HttpHeaders {
     size_t capacity;
 };
 
-// Utility functions
-
-static char *duplicate_string(const char *source) {
-    if (source == NULL) {
-        puts("Cannot duplicate NULL source.");
-        return NULL;
-    }
-
-    size_t source_len = strlen(source);
-
-    if (source_len == SIZE_MAX) {
-        puts("Cannot duplicate maximum size string.");
-        return NULL;
-    }
-
-    char *copy = malloc(source_len + 1);
-    if (copy == NULL) {
-        puts("Could not allocate memory for string copy.");
-        return NULL;
-    }
-
-    memcpy(copy, source, source_len + 1);
-
-    return copy;
-}
-
-static int fill_string_buffer(char *buffer, size_t buffer_size, const char *text) {
-    if (buffer == NULL || text == NULL || buffer_size == 0) {
-        puts("Cannot fill empty buffer or fill with empty text.");
-        return 1;
-    }
-
-    int res_bytes = snprintf(buffer, buffer_size, "%s", text);
-
-    if (res_bytes < 0 || (size_t)res_bytes >= buffer_size) {
-        puts("Failed to fill buffer.");
-        return 1;
-    }
-
-    return 0;
-}
-
 // HttpBody
 
-static void free_http_body(HttpBody *body) {
+void free_http_body(HttpBody *body) {
     if (body == NULL) {
         return;
     }
@@ -75,7 +34,7 @@ static void free_http_body(HttpBody *body) {
     free(body);
 }
 
-static HttpBody *http_body_init(const unsigned char *data, size_t data_size) {
+HttpBody *http_body_init(const unsigned char *data, size_t data_size) {
     if (data == NULL && data_size > 0) {
         puts("Cannot initialize HttpBody struct with NULL data.");
         return NULL;
@@ -112,7 +71,7 @@ static HttpBody *http_body_init(const unsigned char *data, size_t data_size) {
     return body;
 }
 
-static int http_body_append(HttpBody *body, const unsigned char *data, size_t data_size) {
+int http_body_append(HttpBody *body, const unsigned char *data, size_t data_size) {
     if (body == NULL) {
         puts("HttpBody struct is NULL.");
         return 1;
@@ -167,7 +126,7 @@ static int http_body_append(HttpBody *body, const unsigned char *data, size_t da
 
 // HttpHeaders
 
-static void free_http_headers(HttpHeaders *headers) {
+void free_http_headers(HttpHeaders *headers) {
     if (headers == NULL) {
         return;
     }
@@ -181,7 +140,7 @@ static void free_http_headers(HttpHeaders *headers) {
     free(headers);
 }
 
-static HttpHeaders *http_headers_init(const HttpHeader *header_arr, size_t headers_count) {
+HttpHeaders *http_headers_init(const HttpHeader *header_arr, size_t headers_count) {
     if (header_arr == NULL && headers_count > 0) {
         puts("Cannot initialize HttpHeaders with NULL header array.");
         return NULL;
@@ -235,7 +194,7 @@ static HttpHeaders *http_headers_init(const HttpHeader *header_arr, size_t heade
     return headers;
 }
 
-static int http_headers_add(HttpHeaders *headers, const HttpHeader header) {
+int http_headers_add(HttpHeaders *headers, const HttpHeader header) {
     if (headers == NULL) {
         puts("HttpHeaders struct is NULL, cannot add headers.");
         return 1;
@@ -301,6 +260,8 @@ static int http_headers_add(HttpHeaders *headers, const HttpHeader header) {
 
     return 0;
 }
+
+// HttpRequest & HttpResponse
 
 HttpRequest *http_request_init(const char *method_string, const char *target, const char *version, HttpHeaders *headers, HttpBody *body) {
     if (method_string == NULL || target == NULL || version == NULL || headers == NULL) {
@@ -756,4 +717,28 @@ HttpSerializeResult serialize_http_response(const HttpResponse *response, unsign
     }
 
     return HTTP_SERIALIZE_SUCCESS;
+}
+
+HttpResponse *response_not_found(void) {
+    char *body_data = "404 Not Found.";
+    char body_size_str[64];
+    snprintf(body_size_str, sizeof(body_size_str), "%llu", strlen(body_data));
+    HttpBody *response_body = http_body_init((unsigned char *)body_data, strlen(body_data));
+
+    HttpHeader header_arr[3] = {{.key = "Content-Type", .value = "text/plain"}, {.key = "Content-Length", .value = body_size_str}, {.key = "Connection", .value = "keep-alive"}};
+    HttpHeaders *response_headers = http_headers_init(header_arr, 2);
+
+    return http_response_init("404 Not Found", response_headers, response_body);
+}
+
+HttpResponse *response_internal_server_error(void) {
+    char *body_data = "500 Internal Server Error.";
+    char body_size_str[64];
+    snprintf(body_size_str, sizeof(body_size_str), "%llu", strlen(body_data));
+    HttpBody *response_body = http_body_init((unsigned char *)body_data, strlen(body_data));
+
+    HttpHeader header_arr[3] = {{.key = "Content-Type", .value = "text/plain"}, {.key = "Content-Length", .value = body_size_str}, {.key = "Connection", .value = "keep-alive"}};
+    HttpHeaders *response_headers = http_headers_init(header_arr, 2);
+
+    return http_response_init("500 Internal Server Error", response_headers, response_body);
 }

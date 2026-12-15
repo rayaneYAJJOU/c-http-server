@@ -7,7 +7,6 @@
 #define MAX_HEADERS 128
 
 #define BODY_INITIAL_CAPACITY 4096
-#define HEADERS_BUFFER_SIZE 4096
 #define HEADERS_INITIAL_CAPACITY 10
 
 typedef enum HttpStatusCode {
@@ -68,9 +67,16 @@ typedef struct HttpResponse {
     HttpBody *body;
 } HttpResponse;
 
+HttpBody *http_body_init(const unsigned char *data, size_t data_size);
+HttpHeaders *http_headers_init(const HttpHeader *header_arr, size_t headers_count);
 HttpRequest *http_request_init(const char *method_string, const char *target, const char *version, HttpHeaders *headers, HttpBody *body);
 HttpResponse *http_response_init(const char *code_string, HttpHeaders *headers, HttpBody *body);
 
+int http_body_append(HttpBody *body, const unsigned char *data, size_t data_size);
+int http_headers_add(HttpHeaders *headers, const HttpHeader header);
+
+void free_http_body(HttpBody *body);
+void free_http_headers(HttpHeaders *headers);
 void free_http_request(HttpRequest *request);
 void free_http_response(HttpResponse *response);
 
@@ -82,5 +88,8 @@ HttpRequestMethod get_request_method(const char *method);
 
 HttpRequest *parse_http_request(const unsigned char *byte_data, size_t data_size, HttpParseResult *result);
 HttpSerializeResult serialize_http_response(const HttpResponse *response, unsigned char *byte_buffer, size_t buffer_size);
+
+HttpResponse *response_not_found(void);
+HttpResponse *response_internal_server_error(void);
 
 #endif

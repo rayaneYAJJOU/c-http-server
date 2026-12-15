@@ -3,11 +3,24 @@
 
 #include "http.h"
 
-typedef void *RouteHandler();
+#include <stddef.h>
 
-typedef struct {
-    char *method;
-    char *path;
+#define MAX_ROUTES 256
+#define MAX_QUERY 1024
+#define MAX_PATH 256
+#define MAX_METHOD 16
+
+typedef HttpResponse *(*RouteHandler)(const HttpRequest *request);
+
+typedef struct Route {
+    char query[MAX_QUERY];
+    char path[MAX_PATH];
+    char method[MAX_PATH];
+    RouteHandler handler;
 } Route;
+
+int router_init(void);
+int router_add(const char *method, const char *path, const char *query, RouteHandler handler);
+HttpResponse *router_dispatch(const HttpRequest *request);
 
 #endif

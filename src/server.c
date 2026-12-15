@@ -1,5 +1,6 @@
 #include "server.h"
 #include "http.h"
+#include "router.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -106,36 +107,40 @@ static int read_data(SOCKET sender_fd, unsigned char *data_buffer, int buffer_si
     }
 }
 
-static int send_data(SOCKET client_fd, unsigned char *data_buffer, int buffer_size, int *WSA_error) {
-    if (data_buffer == NULL || buffer_size == 0) {
+static int send_data(SOCKET client_fd, const unsigned char *data_buffer, int buffer_size, int *bytes_sent, int *WSA_error) {
+    if (data_buffer == NULL || buffer_size <= 0 || bytes_sent == NULL) {
         puts("Cannot send client data with empty buffer.");
         return SEND_DATA_BUFFER_ERR;
     }
 
-    while (TRUE) {
-        int res_bytes = send(client_fd, (const char *)data_buffer, buffer_size, 0);
+    int total_sent = *bytes_sent;
+
+    while (total_sent < buffer_size) {
+        int res_bytes = send(client_fd, (const char *)(data_buffer + total_sent), buffer_size - total_sent, 0);
 
         if (res_bytes > 0) {
-            printf("Data sent tos client socket %llu:\n%.*s\n", (unsigned long long)client_fd, res_bytes, (char *)data_buffer);
+            //printf("Sent %d bytes to client socket %llu\n", res_bytes, (unsigned long long)client_fd);
+            total_sent += res_bytes;
             continue;
-        }
-
-        if (res_bytes == 0) {
-            return SEND_DATA_DC;
         }
 
         if (res_bytes == SOCKET_ERROR) {
             *WSA_error = WSAGetLastError();
 
             if (*WSA_error == WSAEWOULDBLOCK) {
-                // All currently available data has been consumed.
-                return SEND_DATA_SUCCESS;
+                // OS send buffer is full; save progress and wait for POLLOUT.
+                *bytes_sent = total_sent;
+                return SEND_DATA_WOULDBLOCK;
             }
 
-            // Handle actual socket error.
+            *bytes_sent = total_sent;
             return SEND_DATA_ERR;
         }
     }
+
+    *bytes_sent = total_sent;
+    printf("Data sent to client socket %llu:\n%s\n", (unsigned long long)client_fd, (char *)data_buffer);
+    return SEND_DATA_SUCCESS;
 }
 
 static int handle_client_connection(void) {
@@ -192,11 +197,14 @@ static int handle_client_data(int idx) {
     memset(read_data_buffer, 0, sizeof(read_data_buffer));
     memset(send_data_buffer, 0, sizeof(send_data_buffer));
 
+    int result = 0;
+
     SOCKET sender_fd = socket_fds[idx].fd;
 
     if (sender_fd == INVALID_SOCKET) {
         fprintf(stderr, "Could not handle client data at index %d.\n", idx);
-        return READ_DATA_INVALID;
+        result = 1;
+        goto cleanup;
     }
 
     int read_status = read_data(sender_fd, read_data_buffer, sizeof(read_data_buffer), &WSA_read_error);
@@ -217,7 +225,8 @@ static int handle_client_data(int idx) {
     }
 
     if (read_status != 0) {
-        return 1;
+        result = 1;
+        goto cleanup;
     }
 
     HttpParseResult parse_result = HTTP_PARSE_INCOMPLETE;
@@ -225,12 +234,45 @@ static int handle_client_data(int idx) {
 
     if (parse_result == HTTP_PARSE_INCOMPLETE || parse_result == HTTP_PARSE_ERROR) {
         puts("Failed to parse HTTP request from client data.");
-        free_http_request(request);
-        return 1;
+        result = 1;
+        goto cleanup;
     }
 
+    HttpResponse *response = router_dispatch(request);
+    HttpSerializeResult response_result = serialize_http_response(response, send_data_buffer, sizeof(send_data_buffer));
+
+    if (response_result == HTTP_SERIALIZE_ERROR) {
+        result = 1;
+        goto cleanup;
+    }
+
+    int sent = 0;
+    int send_status = send_data(sender_fd, send_data_buffer, sizeof(send_data_buffer), &sent, &WSA_send_error);
+
+    switch (send_status) {
+        case SEND_DATA_DC:
+            printf("Client socket %llu disconnected.\n", (unsigned long long)sender_fd);
+
+            closesocket(sender_fd);
+            remove_socket_fd(idx);
+            break;
+        case SEND_DATA_ERR:
+            fprintf(stderr, "Client data handling failed: %d\n", WSA_read_error);
+
+            closesocket(sender_fd);
+            remove_socket_fd(idx);
+            break;
+    }
+
+    if (send_status != 0) {
+        result = 1;
+        goto cleanup;
+    }
+
+cleanup:
     free_http_request(request);
-    return 0;
+    free_http_response(response);
+    return result;
 }
 
 // Cleanup functions for allocated data
@@ -447,6 +489,13 @@ int server_run(void) {
     socket_fds[0].events = POLLIN;
     socket_fds[0].revents = 0;
     fd_count = 1;
+
+    status = router_init();
+
+    if (status != 0) {
+        fprintf(stderr, "Failed to initiate router.\n");
+        goto cleanup;
+    }
 
     status = server_socket_loop();
 
