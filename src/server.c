@@ -460,6 +460,13 @@ int server_run(void) {
         goto cleanup;
     }
 
+    status = router_init();
+
+    if (status != 0) {
+        fprintf(stderr, "Failed to initiate router.\n");
+        goto cleanup;
+    }
+
     hints.ai_family = AF_INET;
     hints.ai_socktype = SOCK_STREAM;
     hints.ai_flags = AI_PASSIVE;
@@ -489,13 +496,6 @@ int server_run(void) {
     socket_fds[0].events = POLLIN;
     socket_fds[0].revents = 0;
     fd_count = 1;
-
-    status = router_init();
-
-    if (status != 0) {
-        fprintf(stderr, "Failed to initiate router.\n");
-        goto cleanup;
-    }
 
     status = server_socket_loop();
 
