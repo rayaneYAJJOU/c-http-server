@@ -77,6 +77,6 @@ HttpStatusCode get_status_code(const char *code);
 HttpRequestMethod get_request_method(const char *method);
 
 HttpRequest *parse_http_request(const unsigned char *byte_data, size_t data_size, HttpParseResult *result);
-HttpResponse *serialize_http_response(unsigned char *byte_buffer, size_t buffer_size, HttpSerializeResult *result);
+HttpSerializeResult serialize_http_response(const HttpResponse *response, unsigned char *byte_buffer, size_t buffer_size);
 
 #endif

@@ -732,6 +732,35 @@ cleanup:
     return request;
 }
 
-HttpResponse *serialize_http_response(unsigned char *byte_buffer, size_t buffer_size, HttpSerializeResult *serialize_result) {
+HttpSerializeResult serialize_http_response(const HttpResponse *response, unsigned char *byte_buffer, size_t buffer_size) {
+    if (response == NULL || response->headers == NULL || response->code_string == NULL || byte_buffer == NULL || buffer_size == 0) {
+        puts("Cannot serailize HTTP response because one of the arguments is empty.");
+        return HTTP_SERIALIZE_ERROR;
+    }
     
+    strcat((char *)byte_buffer, HTTP_VERSION);
+    strcat((char *)byte_buffer, " ");
+    strcat((char *)byte_buffer, response->code_string);
+    strcat((char *)byte_buffer, "\r\n");
+
+    for (size_t i = 0; i < response->headers->count; i++) {
+        if (response->headers->headers[i].key == NULL || response->headers->headers[i].value == NULL) {
+            puts("Cannot get HttpHeaders header key value pair for HTTP response serialization.");
+            return HTTP_SERIALIZE_ERROR;
+        }
+
+        strcat((char *)byte_buffer, response->headers->headers[i].key);
+        strcat((char *)byte_buffer, ": ");
+        strcat((char *)byte_buffer, response->headers->headers[i].value);
+        strcat((char *)byte_buffer, "\r\n");
+    }
+    strcat((char *)byte_buffer, "\r\n");
+
+    if (response->body == NULL) {
+        strcat((char *)byte_buffer, "");
+    } else {
+        strcat((char *)byte_buffer, (char *)response->body->data);
+    }
+
+    return HTTP_SERIALIZE_SUCCESS;
 }
