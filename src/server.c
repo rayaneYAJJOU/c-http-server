@@ -106,7 +106,7 @@ static int read_data(SOCKET sender_fd, unsigned char *data_buffer, int buffer_si
     }
 }
 
-static int send_data(SOCKET client_fd, const char *data_buffer, int buffer_size, int *WSA_error) {
+static int send_data(SOCKET client_fd, const unsigned char *data_buffer, int buffer_size, int *WSA_error) {
     if (data_buffer == NULL || buffer_size == 0) {
         puts("Cannot send client data with empty buffer.");
         return SEND_DATA_BUFFER_ERR;
@@ -116,7 +116,7 @@ static int send_data(SOCKET client_fd, const char *data_buffer, int buffer_size,
         int res_bytes = send(client_fd, data_buffer, buffer_size, 0);
 
         if (res_bytes > 0) {
-            printf("Data sent tos client socket %llu:\n%.*s\n", (unsigned long long)client_fd, res_bytes, data_buffer);
+            printf("Data sent tos client socket %llu:\n%.*s\n", (unsigned long long)client_fd, res_bytes, (char *)data_buffer);
             continue;
         }
 
@@ -188,8 +188,9 @@ static int handle_client_connection(void) {
 
 static int handle_client_data(int idx) {
     int WSA_read_error, WSA_send_error;
-    unsigned char read_data_buffer[CLIENT_DATA_BUFFER];
+    unsigned char read_data_buffer[CLIENT_DATA_BUFFER], send_data_buffer[CLIENT_DATA_BUFFER];
     memset(read_data_buffer, 0, sizeof(read_data_buffer));
+    memset(send_data_buffer, 0, sizeof(send_data_buffer));
 
     SOCKET sender_fd = socket_fds[idx].fd;
 
