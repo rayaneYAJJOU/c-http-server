@@ -11,6 +11,7 @@ size_t routes_count = 0;
 
 int router_init(void) {
 
+    puts("Router initialized.");
     return 0;
 }
 
