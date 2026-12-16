@@ -8,6 +8,6 @@
 
 char *duplicate_string(const char *source);
 int fill_string_buffer(char *buffer, size_t buffer_size, const char *text);
-char *read_html_file(const char *filepath, size_t *out_size);
+char *read_file_bytes(const char *filepath, size_t *out_size);
 
 #endif
