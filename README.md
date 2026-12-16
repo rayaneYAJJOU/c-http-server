@@ -19,7 +19,7 @@ Serve static files and a small HTTP API using TCP sockets, HTTP parsing, respons
 
 ## Tech Stack
 
-- **Language:** C (C11)
+- **Language:** C
 - **Networking:** Windows Sockets 2 (Winsock2)
 - **Build system:** CMake
 - **Platform:** Windows
