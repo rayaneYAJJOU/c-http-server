@@ -45,14 +45,14 @@ cd c-http-server
 Configure and build:
 
 ```bash
-cmake -S . -B build
-cmake --build build --config Debug
+cmake -B build
+cmake --build build
 ```
 
 Run the executable:
 
 ```bash
-./bin/Debug/server.exe
+./bin/server.exe
 ```
 
 ## What I Learned & Next Steps
