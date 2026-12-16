@@ -719,16 +719,42 @@ HttpSerializeResult serialize_http_response(const HttpResponse *response, unsign
     return HTTP_SERIALIZE_SUCCESS;
 }
 
+// Generic responses
+
+HttpResponse *response_bad_request(void) {
+    char *body_data = "400 Bad Request.";
+    char body_size_str[64];
+    snprintf(body_size_str, sizeof(body_size_str), "%llu", strlen(body_data));
+    HttpBody *response_body = http_body_init((unsigned char *)body_data, strlen(body_data));
+
+    HttpHeader header_arr[GENERIC_RESPONSE_HEADERS] = {{.key = "Content-Type", .value = "text/plain"}, {.key = "Content-Length", .value = body_size_str}};
+    HttpHeaders *response_headers = http_headers_init(header_arr, 2);
+
+    return http_response_init("400 Bad Request", response_headers, response_body);
+}
+
 HttpResponse *response_not_found(void) {
     char *body_data = "404 Not Found.";
     char body_size_str[64];
     snprintf(body_size_str, sizeof(body_size_str), "%llu", strlen(body_data));
     HttpBody *response_body = http_body_init((unsigned char *)body_data, strlen(body_data));
 
-    HttpHeader header_arr[3] = {{.key = "Content-Type", .value = "text/plain"}, {.key = "Content-Length", .value = body_size_str}, {.key = "Connection", .value = "keep-alive"}};
+    HttpHeader header_arr[GENERIC_RESPONSE_HEADERS] = {{.key = "Content-Type", .value = "text/plain"}, {.key = "Content-Length", .value = body_size_str}};
     HttpHeaders *response_headers = http_headers_init(header_arr, 2);
 
     return http_response_init("404 Not Found", response_headers, response_body);
+}
+
+HttpResponse *response_uri_too_long(void) {
+    char *body_data = "414 URI Too Long.";
+    char body_size_str[64];
+    snprintf(body_size_str, sizeof(body_size_str), "%llu", strlen(body_data));
+    HttpBody *response_body = http_body_init((unsigned char *)body_data, strlen(body_data));
+
+    HttpHeader header_arr[GENERIC_RESPONSE_HEADERS] = {{.key = "Content-Type", .value = "text/plain"}, {.key = "Content-Length", .value = body_size_str}};
+    HttpHeaders *response_headers = http_headers_init(header_arr, 2);
+
+    return http_response_init("414 URI Too Long", response_headers, response_body);
 }
 
 HttpResponse *response_internal_server_error(void) {
@@ -737,7 +763,7 @@ HttpResponse *response_internal_server_error(void) {
     snprintf(body_size_str, sizeof(body_size_str), "%llu", strlen(body_data));
     HttpBody *response_body = http_body_init((unsigned char *)body_data, strlen(body_data));
 
-    HttpHeader header_arr[3] = {{.key = "Content-Type", .value = "text/plain"}, {.key = "Content-Length", .value = body_size_str}, {.key = "Connection", .value = "keep-alive"}};
+    HttpHeader header_arr[GENERIC_RESPONSE_HEADERS] = {{.key = "Content-Type", .value = "text/plain"}, {.key = "Content-Length", .value = body_size_str}};
     HttpHeaders *response_headers = http_headers_init(header_arr, 2);
 
     return http_response_init("500 Internal Server Error", response_headers, response_body);

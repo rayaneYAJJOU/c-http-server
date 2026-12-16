@@ -6,6 +6,8 @@
 #define HTTP_VERSION "HTTP/1.1"
 #define MAX_HEADERS 128
 
+#define GENERIC_RESPONSE_HEADERS 2
+
 #define BODY_INITIAL_CAPACITY 4096
 #define HEADERS_INITIAL_CAPACITY 10
 
@@ -89,7 +91,9 @@ HttpRequestMethod get_request_method(const char *method);
 HttpRequest *parse_http_request(const unsigned char *byte_data, size_t data_size, HttpParseResult *result);
 HttpSerializeResult serialize_http_response(const HttpResponse *response, unsigned char *byte_buffer, size_t buffer_size);
 
+HttpResponse *response_bad_request(void);
 HttpResponse *response_not_found(void);
+HttpResponse *response_uri_too_long(void);
 HttpResponse *response_internal_server_error(void);
 
 #endif
