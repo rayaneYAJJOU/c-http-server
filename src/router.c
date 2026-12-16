@@ -9,20 +9,89 @@
 Route routes[MAX_ROUTES];
 size_t routes_count = 0;
 
+// Generic responses
+
+static HttpResponse *response_bad_request(const HttpRequest *request) {
+    (void)request;
+
+    HttpResponse *response = http_response_init("400 Bad Request", http_headers_init(NULL, 0), http_body_init((unsigned char *)"", 0));
+
+    http_response_append_body(response, (unsigned char *)"400 Bad Request.", 16);
+    http_response_add_header(response, "Content-Type", "text/plain");
+    http_response_add_header(response, "Content-Length", "16");
+
+    return response;
+}
+
+static HttpResponse *response_forbidden(const HttpRequest *request) {
+    (void)request;
+    
+    HttpResponse *response = http_response_init("403 Forbidden", http_headers_init(NULL, 0), http_body_init((unsigned char *)"", 0));
+
+    http_response_append_body(response, (unsigned char *)"403 Forbidden.", 14);
+    http_response_add_header(response, "Content-Type", "text/plain");
+    http_response_add_header(response, "Content-Length", "14");
+
+    return response;
+}
+
+static HttpResponse *response_not_found(const HttpRequest *request) {
+    (void)request;
+    
+    HttpResponse *response = http_response_init("404 Not Found", http_headers_init(NULL, 0), http_body_init((unsigned char *)"", 0));
+
+    http_response_append_body(response, (unsigned char *)"404 Not Found.", 14);
+    http_response_add_header(response, "Content-Type", "text/plain");
+    http_response_add_header(response, "Content-Length", "14");
+
+    return response;
+}
+
+static HttpResponse *response_uri_too_long(const HttpRequest *request) {
+    (void)request;
+    
+    HttpResponse *response = http_response_init("414 URI Too Long", http_headers_init(NULL, 0), http_body_init((unsigned char *)"", 0));
+
+    http_response_append_body(response, (unsigned char *)"414 URI Too Long.", 17);
+    http_response_add_header(response, "Content-Type", "text/plain");
+    http_response_add_header(response, "Content-Length", "17");
+
+    return response;
+}
+
+static HttpResponse *response_internal_server_error(const HttpRequest *request) {
+    (void)request;
+    
+    HttpResponse *response = http_response_init("500 Internal Server Error", http_headers_init(NULL, 0), http_body_init((unsigned char *)"", 0));
+
+    http_response_append_body(response, (unsigned char *)"500 Internal Server Error.", 26);
+    http_response_add_header(response, "Content-Type", "text/plain");
+    http_response_add_header(response, "Content-Length", "26");
+
+    return response;
+}
+
+// Router setup
+
 int router_init(void) {
 
     if (router_add("GET", "/index.html", "", get_index_html) != 0) {
-        perror("Could not add route to /index.html");
+        perror("Could not add GET route to /index.html");
         return 1;
     }
 
     if (router_add("GET", "/index", "", get_index_html) != 0) {
-        perror("Could not add route to /index");
+        perror("Could not add GET route to /index");
         return 1;
     }
 
     if (router_add("GET", "/ping", "", get_ping) != 0) {
-        perror("Could not add route to /ping");
+        perror("Could not add GET route to /ping");
+        return 1;
+    }
+
+    if (router_add("POST", "/submit", "", post_submit) != 0) {
+        perror("Could not add POST route to /submit");
         return 1;
     }
 
@@ -69,19 +138,19 @@ HttpResponse *router_dispatch(const HttpRequest *request) {
     if (question_mark != NULL) {
         size_t path_len = (size_t)(question_mark - request->target);
         if (path_len >= sizeof(request_path_buffer)) {
-            return response_uri_too_long();
+            return response_uri_too_long(request);
         }
         memcpy(request_path_buffer, request->target, path_len);
         request_path_buffer[path_len] = '\0';
 
         int status = fill_string_buffer(request_query_buffer, sizeof(request_query_buffer), question_mark + 1);
         if (status != 0) {
-            return status == FILL_STRING_BUFFER_OVERFLOW ? response_uri_too_long() : response_bad_request();
+            return status == FILL_STRING_BUFFER_OVERFLOW ? response_uri_too_long(request) : response_bad_request(request);
         }
     } else {
         int status = fill_string_buffer(request_path_buffer, sizeof(request_path_buffer), request->target);
         if (status != 0) {
-            return status == FILL_STRING_BUFFER_OVERFLOW ? response_uri_too_long() : response_bad_request();
+            return status == FILL_STRING_BUFFER_OVERFLOW ? response_uri_too_long(request) : response_bad_request(request);
         }
     }
 
@@ -104,48 +173,60 @@ HttpResponse *router_dispatch(const HttpRequest *request) {
         }
     }
 
-    return response_not_found();
+    return response_not_found(request);
 }
 
 // Route handlers
 
 HttpResponse *get_index_html(const HttpRequest *request) {
+    (void)request;
+
     size_t file_len = 0;
     char *file_content = read_file_bytes("public/index.html", &file_len);
 
     if (file_content == NULL) {
         perror("Could not get file.html content");
-        return response_internal_server_error();
+        return response_internal_server_error(request);
     }
 
     char body_size_str[64];
     snprintf(body_size_str, sizeof(body_size_str), "%llu", strlen(file_content));
-    HttpBody *response_body = http_body_init((unsigned char *)file_content, strlen(file_content));
 
-    HttpHeader header_arr[2] = {{.key = "Content-Type", .value = "text/html; charset=utf-8"}, {.key = "Content-Length", .value = body_size_str}};
-    HttpHeaders *response_headers = http_headers_init(header_arr, 2);
+    HttpResponse *response = http_response_init("200 OK", http_headers_init(NULL, 0), http_body_init((unsigned char *)"", 0));
 
-    return http_response_init("200 OK", response_headers, response_body);
+    http_response_append_body(response, (const unsigned char *)file_content, file_len);
+    http_response_add_header(response, "Content-Type", "text/html; charset=utf-8");
+    http_response_add_header(response, "Content-Length", body_size_str);
+
+    return response;
 }
 
 HttpResponse *get_index(const HttpRequest *request) {
-    char *body_data = "";
-    HttpBody *response_body = http_body_init((unsigned char *)"", strlen(body_data));
+    (void)request;
 
-    HttpHeader header_arr[3] = {{.key = "Location", .value = "/index.html; charset=utf-8"}, {.key = "Content-Length", .value = "0"}, {.key = "Connection", .value = "keep-alive"}};
-    HttpHeaders *response_headers = http_headers_init(header_arr, 3);
+    HttpResponse *response = http_response_init("302 Found", http_headers_init(NULL, 0), http_body_init((unsigned char *)"", 0));
 
-    return http_response_init("302 Found", response_headers, response_body);
+    http_response_append_body(response, (unsigned char *)"", 0);
+    http_response_add_header(response, "Location", "/index.html");
+    http_response_add_header(response, "Content-Length", "0");
+    http_response_add_header(response, "Connection", "keep-alive");
+
+    return response;
 }
 
 HttpResponse *get_ping(const HttpRequest *request) {
-    char *body_data = "Pong!";
-    char body_size_str[64];
-    snprintf(body_size_str, sizeof(body_size_str), "%llu", strlen(body_data));
-    HttpBody *response_body = http_body_init((unsigned char *)body_data, strlen(body_data));
+    (void)request;
 
-    HttpHeader header_arr[2] = {{.key = "Content-Type", .value = "text/plain"}, {.key = "Content-Length", .value = body_size_str}};
-    HttpHeaders *response_headers = http_headers_init(header_arr, 2);
+    HttpResponse *response = http_response_init("200 OK", http_headers_init(NULL, 0), http_body_init((unsigned char *)"", 0));
 
-    return http_response_init("200 OK", response_headers, response_body);
+    http_response_append_body(response, (unsigned char *)"Pong!", 5);
+    http_response_add_header(response, "Content-Type", "text/plain");
+    http_response_add_header(response, "Content-Length", "5");
+
+    return response;
+}
+
+HttpResponse *post_submit(const HttpRequest *request) {
+    (void)request;
+    return response_forbidden(request);    
 }

@@ -154,7 +154,8 @@
       output.textContent = 'Sending GET /ping...';
       try {
         const res = await fetch('/ping');
-        output.textContent = `Response status: ${res.status} ${res.statusText}`;
+        const data = await res.text();
+        output.textContent = `Response status: ${res.status} ${res.statusText}. Body: ${data}`;
       } catch (err) {
         output.textContent = `Fetch error: ${err.message}`;
       }

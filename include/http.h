@@ -6,8 +6,6 @@
 #define HTTP_VERSION "HTTP/1.1"
 #define MAX_HEADERS 128
 
-#define GENERIC_RESPONSE_HEADERS 2
-
 #define BODY_INITIAL_CAPACITY 4096
 #define HEADERS_INITIAL_CAPACITY 10
 
@@ -47,22 +45,9 @@ typedef enum HttpSerializeResult {
     HTTP_SERIALIZE_SUCCESS = 0
 } HttpSerializeResult;
 
-typedef struct HttpBody {
-    unsigned char *data;
-    size_t size;
-    size_t capacity;
-} HttpBody;
-
-typedef struct HttpHeader {
-    char *key;
-    char *value;
-} HttpHeader;
-
-typedef struct HttpHeaders {
-    HttpHeader *headers;
-    size_t count;
-    size_t capacity;
-} HttpHeaders;
+typedef struct HttpBody HttpBody;
+typedef struct HttpHeader HttpHeader;
+typedef struct HttpHeaders HttpHeaders;
 
 typedef struct HttpRequest {
     HttpRequestMethod method;
@@ -88,7 +73,10 @@ HttpRequest *http_request_init(const char *method_string, const char *target, co
 HttpResponse *http_response_init(const char *code_string, HttpHeaders *headers, HttpBody *body);
 
 int http_body_append(HttpBody *body, const unsigned char *data, size_t data_size);
-int http_headers_add(HttpHeaders *headers, const HttpHeader header);
+int http_headers_add(HttpHeaders *headers, const char *header_key, const char *header_value);
+
+int http_response_add_header(HttpResponse *response, char *header_key, char *header_value);
+int http_response_append_body(HttpResponse *response, const unsigned char *body, size_t body_size);
 
 void free_http_body(HttpBody *body);
 void free_http_headers(HttpHeaders *headers);
@@ -103,10 +91,5 @@ HttpRequestMethod get_request_method(const char *method);
 
 HttpRequest *parse_http_request(const unsigned char *byte_data, size_t data_size, HttpParseResult *result);
 HttpSerializeResult serialize_http_response(const HttpResponse *response, unsigned char *byte_buffer, size_t buffer_size);
-
-HttpResponse *response_bad_request(void);
-HttpResponse *response_not_found(void);
-HttpResponse *response_uri_too_long(void);
-HttpResponse *response_internal_server_error(void);
 
 #endif

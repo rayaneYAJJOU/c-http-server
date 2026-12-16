@@ -28,5 +28,6 @@ HttpResponse *router_dispatch(const HttpRequest *request);
 HttpResponse *get_index_html(const HttpRequest *request);
 HttpResponse *get_index(const HttpRequest *request);
 HttpResponse *get_ping(const HttpRequest *request);
+HttpResponse *post_submit(const HttpRequest *request);
 
 #endif

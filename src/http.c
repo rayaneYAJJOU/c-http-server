@@ -6,16 +6,24 @@
 #include <string.h>
 #include <stdint.h>
 
-// HttpBody
+struct HttpBody {
+    unsigned char *data;
+    size_t size;
+    size_t capacity;
+};
 
-void free_http_body(HttpBody *body) {
-    if (body == NULL) {
-        return;
-    }
+struct HttpHeader {
+    char *key;
+    char *value;
+};
 
-    free(body->data);
-    free(body);
-}
+struct HttpHeaders {
+    HttpHeader *headers;
+    size_t count;
+    size_t capacity;
+};
+
+// HttpBodys
 
 HttpBody *http_body_init(const unsigned char *data, size_t data_size) {
     if (data == NULL && data_size > 0) {
@@ -56,12 +64,12 @@ HttpBody *http_body_init(const unsigned char *data, size_t data_size) {
 
 int http_body_append(HttpBody *body, const unsigned char *data, size_t data_size) {
     if (body == NULL) {
-        puts("HttpBody struct is NULL.");
+        perror("Cannot append data to NULL HttpBody struct");
         return 1;
     }
 
     if (data == NULL && data_size > 0) {
-        puts("Cannot initialize HttpBody struct with NULL data.");
+        perror("Cannot append NULL data to HttpBody struct");
         return 1;
     }
 
@@ -107,25 +115,20 @@ int http_body_append(HttpBody *body, const unsigned char *data, size_t data_size
     return 0;
 }
 
-// HttpHeaders
-
-void free_http_headers(HttpHeaders *headers) {
-    if (headers == NULL) {
+void free_http_body(HttpBody *body) {
+    if (body == NULL) {
         return;
     }
 
-    for (size_t i = 0; i < headers->count; i++) {
-        free(headers->headers[i].key);
-        free(headers->headers[i].value);
-    }
-
-    free(headers->headers);
-    free(headers);
+    free(body->data);
+    free(body);
 }
+
+// HttpHeaders
 
 HttpHeaders *http_headers_init(const HttpHeader *header_arr, size_t headers_count) {
     if (header_arr == NULL && headers_count > 0) {
-        puts("Cannot initialize HttpHeaders with NULL header array.");
+        perror("Cannot initiate HttpHeaders struct from NULL");
         return NULL;
     }
 
@@ -177,14 +180,9 @@ HttpHeaders *http_headers_init(const HttpHeader *header_arr, size_t headers_coun
     return headers;
 }
 
-int http_headers_add(HttpHeaders *headers, const HttpHeader header) {
-    if (headers == NULL) {
-        puts("HttpHeaders struct is NULL, cannot add headers.");
-        return 1;
-    }
-
-    if (header.key == NULL || header.value == NULL) {
-        puts("Invalid header: key or value is NULL.");
+int http_headers_add(HttpHeaders *headers, const char *header_key, const char *header_value) {
+    if (headers == NULL || headers->headers == NULL || header_key == NULL || header_value == NULL) {
+        perror("Cannot add headers to NULL HttpHeaders struct, one of the arguments is NULL");
         return 1;
     }
 
@@ -225,14 +223,14 @@ int http_headers_add(HttpHeaders *headers, const HttpHeader header) {
     headers->headers[index].key = NULL;
     headers->headers[index].value = NULL;
 
-    headers->headers[index].key = duplicate_string(header.key);
+    headers->headers[index].key = duplicate_string(header_key);
     if (headers->headers[index].key == NULL) {
         puts("Failed to duplicate header key string to add it to HttpHeaders struct.");
         free(headers->headers[index].key);
         return 1;
     }
 
-    headers->headers[index].value = duplicate_string(header.value);
+    headers->headers[index].value = duplicate_string(header_value);
     if (headers->headers[index].value == NULL) {
         puts("Failed to duplicate header value string to add it to HttpHeaders struct.");
         free(headers->headers[index].value);
@@ -244,7 +242,21 @@ int http_headers_add(HttpHeaders *headers, const HttpHeader header) {
     return 0;
 }
 
-// HttpRequest & HttpResponse
+void free_http_headers(HttpHeaders *headers) {
+    if (headers == NULL) {
+        return;
+    }
+
+    for (size_t i = 0; i < headers->count; i++) {
+        free(headers->headers[i].key);
+        free(headers->headers[i].value);
+    }
+
+    free(headers->headers);
+    free(headers);
+}
+
+// HttpRequest
 
 HttpRequest *http_request_init(const char *method_string, const char *target, const char *version, HttpHeaders *headers, HttpBody *body) {
     if (method_string == NULL || target == NULL || version == NULL || headers == NULL) {
@@ -300,8 +312,23 @@ HttpRequest *http_request_init(const char *method_string, const char *target, co
     return request;
 }
 
+void free_http_request(HttpRequest *request) {
+    if (request == NULL) {
+        return;
+    }
+
+    free(request->method_string);
+    free(request->target);
+    free(request->version);
+    free_http_body(request->body);
+    free_http_headers(request->headers);
+    free(request);
+}
+
+// HttpResponse
+
 HttpResponse *http_response_init(const char *code_string, HttpHeaders *headers, HttpBody *body) {
-    if (code_string == NULL || headers == NULL || body == NULL) {
+    if (code_string == NULL) {
         puts("Cannot initialize HttpResponse struct because one of the arguments is empty.");
         return NULL;
     }
@@ -321,7 +348,7 @@ HttpResponse *http_response_init(const char *code_string, HttpHeaders *headers, 
 
     response->code = get_status_code(code_string);
 
-    HttpBody *response_body = http_body_init(body->data, body->size);
+    HttpBody *response_body = body == NULL ? NULL : http_body_init(body->data, body->size);
     if (response_body == NULL) {
         puts("Failed to initiate HttpBody struct for HttpResponse struct.");
         free_http_response(response);
@@ -329,7 +356,7 @@ HttpResponse *http_response_init(const char *code_string, HttpHeaders *headers, 
     }
     response->body = response_body;
 
-    HttpHeaders *response_headers = http_headers_init(headers->headers, headers->count);
+    HttpHeaders *response_headers = headers == NULL ? headers : http_headers_init(headers->headers, headers->count);
     if (response_headers == NULL) {
         puts("Failed to initiate HttpHeaders struct for HttpResponse struct.");
         free_http_response(response);
@@ -340,17 +367,32 @@ HttpResponse *http_response_init(const char *code_string, HttpHeaders *headers, 
     return response;
 }
 
-void free_http_request(HttpRequest *request) {
-    if (request == NULL) {
-        return;
+int http_response_append_body(HttpResponse *response, const unsigned char *body, size_t body_size) {
+    if (response == NULL) {
+        perror("Cannot addd body to NULL HttpRepsonse struct");
+        return 1;
     }
 
-    free(request->method_string);
-    free(request->target);
-    free(request->version);
-    free_http_body(request->body);
-    free_http_headers(request->headers);
-    free(request);
+    if (body == NULL && body_size > 0) {
+        perror("Can't append NULL body to HttpResponse struct");
+        return 1;
+    }
+    
+    return http_body_append(response->body, body, body_size);
+}
+
+int http_response_add_header(HttpResponse *response, char *header_key, char *header_value) {
+    if (response == NULL) {
+        perror("Cannot add header to NULL HttpResponse struct");
+        return 1;
+    }
+
+    if (header_key == NULL || header_value == NULL) {
+        perror("Cannot add NULL header key or value to HttpResponse struct");
+        return 1;
+    }
+
+    return http_headers_add(response->headers, header_key, header_value);
 }
 
 void free_http_response(HttpResponse *response) {
@@ -363,6 +405,8 @@ void free_http_response(HttpResponse *response) {
     free_http_headers(response->headers);
     free(response);
 }
+
+// Parse status code
 
 int parse_status_code(HttpStatusCode code, char *buffer, size_t buffer_size) {
     if (buffer == NULL || buffer_size == 0) {
@@ -443,6 +487,8 @@ HttpStatusCode get_status_code(const char *code) {
     return HTTP_CODE_UNKNOWN;
 }
 
+// Parse request method
+
 int parse_request_method(HttpRequestMethod method, char *buffer, size_t buffer_size) {
     if (buffer == NULL || buffer_size == 0) {
         puts("Cannot set request method for empty buffer.");
@@ -501,6 +547,8 @@ HttpRequestMethod get_request_method(const char *method) {
 
     return HTTP_METHOD_UNKNOWN;
 }
+
+// Parse requests and responses
 
 HttpRequest *parse_http_request(const unsigned char *byte_data, size_t data_size, HttpParseResult *parse_result) {
     if (byte_data == NULL || data_size == 0  || parse_result == NULL) {
@@ -658,8 +706,6 @@ HttpRequest *parse_http_request(const unsigned char *byte_data, size_t data_size
         goto cleanup;
     }
 
-    
-
 cleanup:
     free(headers_arr);
     free(body_data);
@@ -680,74 +726,24 @@ HttpSerializeResult serialize_http_response(const HttpResponse *response, unsign
     strcat((char *)byte_buffer, response->code_string);
     strcat((char *)byte_buffer, "\r\n");
 
-    for (size_t i = 0; i < response->headers->count; i++) {
-        if (response->headers->headers[i].key == NULL || response->headers->headers[i].value == NULL) {
-            puts("Cannot get HttpHeaders header key value pair for HTTP response serialization.");
-            return HTTP_SERIALIZE_ERROR;
-        }
+    if (response->headers != NULL) {
+        for (size_t i = 0; i < response->headers->count; i++) {
+            if (response->headers->headers[i].key == NULL || response->headers->headers[i].value == NULL) {
+                puts("Cannot get HttpHeaders header key value pair for HTTP response serialization.");
+                return HTTP_SERIALIZE_ERROR;
+            }
 
-        strcat((char *)byte_buffer, response->headers->headers[i].key);
-        strcat((char *)byte_buffer, ": ");
-        strcat((char *)byte_buffer, response->headers->headers[i].value);
-        strcat((char *)byte_buffer, "\r\n");
+            strcat((char *)byte_buffer, response->headers->headers[i].key);
+            strcat((char *)byte_buffer, ": ");
+            strcat((char *)byte_buffer, response->headers->headers[i].value);
+            strcat((char *)byte_buffer, "\r\n");
+        }
     }
     strcat((char *)byte_buffer, "\r\n");
 
-    if (response->body == NULL) {
-        strcat((char *)byte_buffer, "");
-    } else {
+    if (response->body != NULL) {
         strcat((char *)byte_buffer, (char *)response->body->data);
     }
 
     return HTTP_SERIALIZE_SUCCESS;
-}
-
-// Generic responses
-
-HttpResponse *response_bad_request(void) {
-    char *body_data = "400 Bad Request.";
-    char body_size_str[64];
-    snprintf(body_size_str, sizeof(body_size_str), "%llu", strlen(body_data));
-    HttpBody *response_body = http_body_init((unsigned char *)body_data, strlen(body_data));
-
-    HttpHeader header_arr[GENERIC_RESPONSE_HEADERS] = {{.key = "Content-Type", .value = "text/plain"}, {.key = "Content-Length", .value = body_size_str}};
-    HttpHeaders *response_headers = http_headers_init(header_arr, GENERIC_RESPONSE_HEADERS);
-
-    return http_response_init("400 Bad Request", response_headers, response_body);
-}
-
-HttpResponse *response_not_found(void) {
-    char *body_data = "404 Not Found.";
-    char body_size_str[64];
-    snprintf(body_size_str, sizeof(body_size_str), "%llu", strlen(body_data));
-    HttpBody *response_body = http_body_init((unsigned char *)body_data, strlen(body_data));
-
-    HttpHeader header_arr[GENERIC_RESPONSE_HEADERS] = {{.key = "Content-Type", .value = "text/plain"}, {.key = "Content-Length", .value = body_size_str}};
-    HttpHeaders *response_headers = http_headers_init(header_arr, GENERIC_RESPONSE_HEADERS);
-
-    return http_response_init("404 Not Found", response_headers, response_body);
-}
-
-HttpResponse *response_uri_too_long(void) {
-    char *body_data = "414 URI Too Long.";
-    char body_size_str[64];
-    snprintf(body_size_str, sizeof(body_size_str), "%llu", strlen(body_data));
-    HttpBody *response_body = http_body_init((unsigned char *)body_data, strlen(body_data));
-
-    HttpHeader header_arr[GENERIC_RESPONSE_HEADERS] = {{.key = "Content-Type", .value = "text/plain"}, {.key = "Content-Length", .value = body_size_str}};
-    HttpHeaders *response_headers = http_headers_init(header_arr, GENERIC_RESPONSE_HEADERS);
-
-    return http_response_init("414 URI Too Long", response_headers, response_body);
-}
-
-HttpResponse *response_internal_server_error(void) {
-    char *body_data = "500 Internal Server Error.";
-    char body_size_str[64];
-    snprintf(body_size_str, sizeof(body_size_str), "%llu", strlen(body_data));
-    HttpBody *response_body = http_body_init((unsigned char *)body_data, strlen(body_data));
-
-    HttpHeader header_arr[GENERIC_RESPONSE_HEADERS] = {{.key = "Content-Type", .value = "text/plain"}, {.key = "Content-Length", .value = body_size_str}};
-    HttpHeaders *response_headers = http_headers_init(header_arr, GENERIC_RESPONSE_HEADERS);
-
-    return http_response_init("500 Internal Server Error", response_headers, response_body);
 }
