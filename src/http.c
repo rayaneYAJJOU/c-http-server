@@ -6,23 +6,6 @@
 #include <string.h>
 #include <stdint.h>
 
-struct HttpBody {
-    unsigned char *data;
-    size_t size;
-    size_t capacity;
-};
-
-struct HttpHeader {
-    char *key;
-    char *value;
-};
-
-struct HttpHeaders {
-    HttpHeader *headers;
-    size_t count;
-    size_t capacity;
-};
-
 // HttpBody
 
 void free_http_body(HttpBody *body) {
@@ -728,7 +711,7 @@ HttpResponse *response_bad_request(void) {
     HttpBody *response_body = http_body_init((unsigned char *)body_data, strlen(body_data));
 
     HttpHeader header_arr[GENERIC_RESPONSE_HEADERS] = {{.key = "Content-Type", .value = "text/plain"}, {.key = "Content-Length", .value = body_size_str}};
-    HttpHeaders *response_headers = http_headers_init(header_arr, 2);
+    HttpHeaders *response_headers = http_headers_init(header_arr, GENERIC_RESPONSE_HEADERS);
 
     return http_response_init("400 Bad Request", response_headers, response_body);
 }
@@ -740,7 +723,7 @@ HttpResponse *response_not_found(void) {
     HttpBody *response_body = http_body_init((unsigned char *)body_data, strlen(body_data));
 
     HttpHeader header_arr[GENERIC_RESPONSE_HEADERS] = {{.key = "Content-Type", .value = "text/plain"}, {.key = "Content-Length", .value = body_size_str}};
-    HttpHeaders *response_headers = http_headers_init(header_arr, 2);
+    HttpHeaders *response_headers = http_headers_init(header_arr, GENERIC_RESPONSE_HEADERS);
 
     return http_response_init("404 Not Found", response_headers, response_body);
 }
@@ -752,7 +735,7 @@ HttpResponse *response_uri_too_long(void) {
     HttpBody *response_body = http_body_init((unsigned char *)body_data, strlen(body_data));
 
     HttpHeader header_arr[GENERIC_RESPONSE_HEADERS] = {{.key = "Content-Type", .value = "text/plain"}, {.key = "Content-Length", .value = body_size_str}};
-    HttpHeaders *response_headers = http_headers_init(header_arr, 2);
+    HttpHeaders *response_headers = http_headers_init(header_arr, GENERIC_RESPONSE_HEADERS);
 
     return http_response_init("414 URI Too Long", response_headers, response_body);
 }
@@ -764,7 +747,7 @@ HttpResponse *response_internal_server_error(void) {
     HttpBody *response_body = http_body_init((unsigned char *)body_data, strlen(body_data));
 
     HttpHeader header_arr[GENERIC_RESPONSE_HEADERS] = {{.key = "Content-Type", .value = "text/plain"}, {.key = "Content-Length", .value = body_size_str}};
-    HttpHeaders *response_headers = http_headers_init(header_arr, 2);
+    HttpHeaders *response_headers = http_headers_init(header_arr, GENERIC_RESPONSE_HEADERS);
 
     return http_response_init("500 Internal Server Error", response_headers, response_body);
 }

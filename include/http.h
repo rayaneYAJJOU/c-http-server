@@ -47,9 +47,22 @@ typedef enum HttpSerializeResult {
     HTTP_SERIALIZE_SUCCESS = 0
 } HttpSerializeResult;
 
-typedef struct HttpHeader HttpHeader;
-typedef struct HttpHeaders HttpHeaders;
-typedef struct HttpBody HttpBody;
+typedef struct HttpBody {
+    unsigned char *data;
+    size_t size;
+    size_t capacity;
+} HttpBody;
+
+typedef struct HttpHeader {
+    char *key;
+    char *value;
+} HttpHeader;
+
+typedef struct HttpHeaders {
+    HttpHeader *headers;
+    size_t count;
+    size_t capacity;
+} HttpHeaders;
 
 typedef struct HttpRequest {
     HttpRequestMethod method;

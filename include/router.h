@@ -10,6 +10,8 @@
 #define MAX_PATH 256
 #define MAX_METHOD 16
 
+#define MAX_BODY 8192
+
 typedef HttpResponse *(*RouteHandler)(const HttpRequest *request);
 
 typedef struct Route {
@@ -22,5 +24,9 @@ typedef struct Route {
 int router_init(void);
 int router_add(const char *method, const char *path, const char *query, RouteHandler handler);
 HttpResponse *router_dispatch(const HttpRequest *request);
+
+HttpResponse *get_index_html(const HttpRequest *request);
+HttpResponse *get_index(const HttpRequest *request);
+HttpResponse *get_ping(const HttpRequest *request);
 
 #endif
