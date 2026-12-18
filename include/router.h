@@ -29,5 +29,12 @@ HttpResponse *get_index_html(const HttpRequest *request);
 HttpResponse *get_index(const HttpRequest *request);
 HttpResponse *get_ping(const HttpRequest *request);
 HttpResponse *post_submit(const HttpRequest *request);
+HttpResponse *get_(const HttpRequest *request);
+
+HttpResponse *response_bad_request(const HttpRequest *request);
+HttpResponse *response_forbidden(const HttpRequest *request);
+HttpResponse *response_not_found(const HttpRequest *request);
+HttpResponse *response_uri_too_long(const HttpRequest *request);
+HttpResponse *response_internal_server_error(const HttpRequest *request);
 
 #endif
